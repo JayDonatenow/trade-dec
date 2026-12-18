@@ -9,7 +9,7 @@
                     Never put the "service_role" / "secret" key here.
    google:          true once Google sign-in is switched on in Supabase → Authentication → Providers. */
 window.TD_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: '',
+  supabaseUrl: 'https://bbpsribfbuxfppyoxhnh.supabase.co',
+  supabaseAnonKey: 'sb_publishable_KMMcUlQ8fu58WybsuxTU7g_09amrFH4',
   google: false,
 };
