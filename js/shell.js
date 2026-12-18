@@ -150,7 +150,7 @@
       return `<tr data-sym="${esc(r.s)}" tabindex="0" aria-label="Practice ${esc(r.name)}">
         <td class="hm-n">${i + 1}</td>
         <td><span class="hm-coin"><b>${esc(r.s)}</b><span>${esc(r.name)}</span></span></td>
-        <td class="num hm-px${fl}">${px(r.p)}</td>
+        <td class="num"><span class="hm-px${fl}">${px(r.p)}</span></td>
         <td class="num ${up ? 'up' : 'dn'}">${isFinite(ch) ? (up ? '+' : '−') + Math.abs(ch).toFixed(2) + '%' : '—'}</td>
         <td class="hm-sp">${spark(line, up, 120, 32, 'hm-cs tp-cs')}</td>
         <td class="num hm-vol">${big(r.vol)}</td>
