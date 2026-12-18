@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Risk notice · Trade Desk</title>
+<meta name="description" content="The risks of trading crypto, in plain English.">
+<meta name="theme-color" content="#0a0d12">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="css/doc.css">
+</head>
+<body>
+<header class="dc-top"><a class="dc-brand" href="./"><img src="img/icon.svg" alt="">Trade Desk</a><a class="dc-back" href="./">← Back to Trade Desk</a></header>
+<main>
+<h1>Risk notice</h1>
+<p class="dc-date">Last updated December 18, 2026</p>
+<p class="dc-lede"><b>Please read this before trading real money.</b> Trading crypto is risky. You can lose some or all of the money you put in, and it can happen fast.</p>
+
+<h2>The main risks</h2>
+<ul>
+<li><b>Prices move fast.</b> Crypto can rise or fall by large amounts in minutes, any day and any hour.</li>
+<li><b>Fees add up.</b> Coinbase charges a fee on every buy and sell. A trade has to rise by more than the fees before you make money.</li>
+<li><b>Automatic sell points aren’t guaranteed.</b> A stop or target order can fill at a worse price than you set, or not fill at all, if the price jumps past it.</li>
+<li><b>Estimates aren’t promises.</b> Previews, “if it fills” and profit and loss numbers on Trade Desk are estimates. The real price and fee are set by Coinbase when the order fills.</li>
+<li><b>Things break.</b> Coinbase, our service, your internet or your device can go down at the worst moment. Alerts can arrive late or not at all.</li>
+<li><b>Small coins are riskier.</b> Coins with little trading can swing more, and can be hard to sell at a fair price.</li>
+<li><b>No protection.</b> Crypto usually isn’t covered by deposit insurance or investor protection schemes.</li>
+<li><b>Taxes.</b> Selling at a profit may mean you owe tax. Rules depend on where you live.</li>
+</ul>
+
+<h2>Good habits</h2>
+<ul>
+<li>Only trade money you can afford to lose.</li>
+<li>Practice first with fake money in Practice.</li>
+<li>Read every order preview before pressing Confirm.</li>
+<li>Keep your Coinbase key trade-only (no transfers), and delete it if you stop using Trade Desk.</li>
+</ul>
+
+<p class="dc-warn">Trade Desk doesn’t give financial advice or tell you what to buy or sell. Every decision is yours.</p>
+<nav class="dc-foot" aria-label="More"><a href="terms.html">Terms of Service</a><a href="privacy.html">Privacy Policy</a><a href="risk.html">Risk notice</a><a href="setup.html">Coinbase key guide</a><a href="./">Trade Desk</a></nav>
+</main>
+<script src="js/config.js"></script>
+<script>
+  // Contact line: the support email from js/config.js, or the project's GitHub page until one is set.
+  (function () {
+    var e = (window.TD_CONFIG || {}).supportEmail || '';
+    var html = e ? '<a href="mailto:' + e + '">' + e + '</a>' : '<a href="https://github.com/JayDonatenow/trade-dec/issues" rel="noopener">our GitHub page</a>';
+    document.querySelectorAll('[data-contact]').forEach(function (el) { el.innerHTML = html; });
+  })();
+</script>
+</body>
+</html>

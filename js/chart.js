@@ -15,7 +15,7 @@
     host.innerHTML = '<canvas class="cx-cv" aria-hidden="true"></canvas><div class="cx-read" aria-live="off"></div><div class="cx-empty"></div>';
     const cv = host.querySelector('canvas'), read = host.querySelector('.cx-read'), empty = host.querySelector('.cx-empty');
     const ctx = cv.getContext('2d');
-    const S = { c: [], lines: [], gran: 3600, show: 0, zoom: 0, off: 0, hover: null, W: 0, H: 0, msg: 'Loading chart…' };
+    const S = { c: [], lines: [], gran: 3600, show: 0, zoom: 0, off: 0, hover: null, W: 0, H: 0, msg: 'Loading chart…', map: null };
     const AX = 70, TOP = 10, TB = 22;
 
     function colors() {
@@ -24,7 +24,7 @@
       return {
         up: v('--color-ok', '#2ebd85'), dn: v('--color-bad', '#ef5f67'), grid: v('--cx-grid', 'rgba(148,163,184,.08)'),
         text: v('--color-fg-muted', '#94a0b2'), fg: v('--color-fg', '#e7ecf3'), acc: v('--tr-accent', '#4f8cff'),
-        warn: v('--color-warn', '#e5b547'), bg: v('--cx-bg', '#10141b'), cross: v('--cx-cross', 'rgba(148,163,184,.45)'),
+        warn: v('--color-warn', '#e5b547'), alert: v('--cx-alert', '#b48cff'), bg: v('--cx-bg', '#10141b'), cross: v('--cx-cross', 'rgba(148,163,184,.45)'),
       };
     }
     function size() {
@@ -61,7 +61,10 @@
       // bring lines into view when they're near the candles
       for (const L of S.lines) if (L.price > 0 && L.price > lo - span0 * 0.6 && L.price < hi + span0 * 0.6) { lo = Math.min(lo, L.price); hi = Math.max(hi, L.price); }
       const pad = (hi - lo || span0) * 0.08; lo -= pad; hi += pad;
+      // keep the scale still while a line is being dragged, so it stays under your finger
+      if (lineDrag && lineDrag.map) { lo = lineDrag.map.lo; hi = lineDrag.map.hi; }
       const Y = (p) => TOP + (hi - p) / (hi - lo) * priceH;
+      S.map = { lo, hi, priceH };
       const slot = plotW() / show, bw = Math.max(1, Math.min(14, slot * 0.68));
       const X = (i) => (i + 0.5) * slot + (show - list.length) * slot;
 
@@ -98,15 +101,22 @@
         const top = Y(Math.max(k.o, k.c)), h = Math.max(1, Y(Math.min(k.o, k.c)) - top);
         ctx.fillRect(Math.round(x - bw / 2), top, Math.max(1, Math.round(bw)), h);
       });
-      // your lines
+      // your lines (draggable ones show a grip; while dragging, the old spot stays faint)
       for (const L of S.lines) {
         if (!(L.price > 0)) continue;
-        const c = L.kind === 'target' ? col.up : L.kind === 'stop' ? col.dn : L.kind === 'limit' ? col.warn : col.acc;
+        const c = L.kind === 'target' ? col.up : L.kind === 'stop' ? col.dn : L.kind === 'limit' ? col.warn : L.kind === 'alert' ? col.alert : col.acc;
+        const moving = lineDrag && lineDrag.L === L;
+        if (moving) {
+          const y0 = Y(lineDrag.from);
+          ctx.save(); ctx.strokeStyle = c; ctx.globalAlpha = .35; ctx.setLineDash([2, 4]);
+          ctx.beginPath(); ctx.moveTo(0, Math.round(y0) + 0.5); ctx.lineTo(plotW(), Math.round(y0) + 0.5); ctx.stroke(); ctx.restore();
+        }
         let y = Y(L.price), off = '';
         if (y < TOP) { y = TOP + 8; off = ' ↑'; } else if (y > TOP + priceH) { y = TOP + priceH - 8; off = ' ↓'; }
-        ctx.save(); ctx.strokeStyle = c; ctx.setLineDash(off ? [2, 4] : [6, 4]); ctx.lineWidth = 1.25;
+        ctx.save(); ctx.strokeStyle = c; ctx.setLineDash(off ? [2, 4] : L.draft ? [3, 3] : [6, 4]); ctx.lineWidth = moving || (hoverLine === L) ? 2 : 1.25;
+        if (L.draft && !moving) ctx.globalAlpha = .8;
         ctx.beginPath(); ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(plotW(), Math.round(y) + 0.5); ctx.stroke(); ctx.restore();
-        tag(`${L.label} ${fmt(L.price)}${off}`, 8, y, c, 'left');
+        tag(`${L.drag && !off ? '⇕ ' : ''}${L.label} ${fmt(L.price)}${off}`, 8, y, c, 'left');
         tag(fmt(L.price), plotW() + 2, y, c, 'axis');
       }
       // last price
@@ -156,17 +166,53 @@
     const redraw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
     new ResizeObserver(() => { size(); redraw(); }).observe(host);
 
-    // hover, zoom and drag
-    let drag = null;
+    // hover, zoom and drag; grab a line marked drag:true to move it (opts.onDrag / opts.onDrop)
+    let drag = null, lineDrag = null, hoverLine = null;
     const pos = (e) => { const r = cv.getBoundingClientRect(); const p = e.touches ? e.touches[0] : e; return { x: p.clientX - r.left, y: p.clientY - r.top }; };
+    const priceAt = (y) => { const m = S.map; return m ? m.hi - (y - TOP) / m.priceH * (m.hi - m.lo) : NaN; };
+    function hit(p, touch) {
+      const m = S.map; if (!m || !S.c.length) return null;
+      const tol = touch ? 18 : 7;
+      let best = null, bd = tol + 1;
+      for (const L of S.lines) {
+        if (!L.drag || !(L.price > 0)) continue;
+        const y = TOP + (m.hi - L.price) / (m.hi - m.lo) * m.priceH;
+        if (y < TOP || y > TOP + m.priceH) continue;
+        const d = Math.abs(p.y - y);
+        if (d < bd) { bd = d; best = L; }
+      }
+      return best;
+    }
     cv.addEventListener('pointermove', (e) => {
       const p = pos(e);
+      if (lineDrag) {
+        const pr = priceAt(Math.max(TOP, Math.min(TOP + S.map.priceH, p.y)));
+        if (pr > 0) { lineDrag.L.price = pr; lineDrag.moved = lineDrag.moved || Math.abs(p.y - lineDrag.y0) > 3; if (opts.onDrag) opts.onDrag(lineDrag.L, pr); }
+        S.hover = null; redraw(); return;
+      }
       if (drag) { const slot = plotW() / (S.show || 1); const moved = Math.round((p.x - drag.x) / slot); S.off = Math.max(0, drag.off + moved); }
+      const h = e.pointerType === 'mouse' && !drag ? hit(p, false) : null;
+      if (h !== hoverLine) { hoverLine = h; cv.style.cursor = h ? 'ns-resize' : ''; }
       S.hover = p; redraw();
     });
-    cv.addEventListener('pointerleave', () => { S.hover = null; drag = null; redraw(); });
-    cv.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') { drag = { x: pos(e).x, off: S.off }; cv.setPointerCapture(e.pointerId); } });
-    cv.addEventListener('pointerup', () => { drag = null; });
+    const endLine = (ok) => {
+      const ld = lineDrag; lineDrag = null;
+      if (!ld) return;
+      if (ok && ld.moved && opts.onDrop) opts.onDrop(ld.L, ld.L.price, ld.from);
+      else ld.L.price = ld.from;
+      redraw();
+    };
+    cv.addEventListener('pointerleave', () => { S.hover = null; drag = null; if (hoverLine) { hoverLine = null; cv.style.cursor = ''; } redraw(); });
+    cv.addEventListener('pointerdown', (e) => {
+      const p = pos(e), L = hit(p, e.pointerType !== 'mouse');
+      if (L) { lineDrag = { L, from: L.price, y0: p.y, moved: false, map: { ...S.map } }; cv.setPointerCapture(e.pointerId); e.preventDefault(); return; }
+      if (e.pointerType === 'mouse') { drag = { x: p.x, off: S.off }; cv.setPointerCapture(e.pointerId); }
+    });
+    cv.addEventListener('pointerup', () => { drag = null; endLine(true); });
+    cv.addEventListener('pointercancel', () => { drag = null; endLine(false); });
+    // on touch screens, holding a line stops the page from scrolling so the line can move
+    cv.addEventListener('touchstart', (e) => { if (e.touches.length === 1 && hit(pos(e), true)) e.preventDefault(); }, { passive: false });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && lineDrag) endLine(false); });
     cv.addEventListener('wheel', (e) => {
       if (!S.c.length) return;
       e.preventDefault();
@@ -180,7 +226,7 @@
       set({ candles, gran, lines, msg } = {}) {
         if (gran) S.gran = gran;
         if (candles) { const keepView = S.c.length && candles.length && S.c[0].t === candles[0].t; S.c = candles; if (!keepView) { S.zoom = 0; S.off = 0; } }
-        if (lines) S.lines = lines;
+        if (lines && !lineDrag) S.lines = lines;
         if (msg !== undefined) S.msg = msg;
         redraw();
       },
@@ -198,6 +244,9 @@
         redraw();
       },
       redraw,
+      dragging: () => !!lineDrag,
+      // where a price sits on the chart, in CSS pixels from the top (NaN before the first draw)
+      yOf: (p) => (S.map ? TOP + (S.map.hi - p) / (S.map.hi - S.map.lo) * S.map.priceH : NaN),
     };
   }
   window.TDChart = TDChart;

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privacy Policy · Trade Desk</title>
+<meta name="description" content="What Trade Desk collects, why, and how to delete it.">
+<meta name="theme-color" content="#0a0d12">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="css/doc.css">
+</head>
+<body>
+<header class="dc-top"><a class="dc-brand" href="./"><img src="img/icon.svg" alt="">Trade Desk</a><a class="dc-back" href="./">← Back to Trade Desk</a></header>
+<main>
+<h1>Privacy Policy</h1>
+<p class="dc-date">Last updated December 18, 2026</p>
+<p class="dc-lede"><b>The short version:</b> we keep the least we can. Your Coinbase private key never leaves your browser. We don’t sell your data, show ads or track you across other sites. You can delete your account and everything saved with it.</p>
+
+<h2>What we collect and why</h2>
+<div class="dc-wrap"><table>
+<thead><tr><th>What</th><th>Why</th><th>Where it’s kept</th></tr></thead>
+<tbody>
+<tr><td>Email address and password (stored scrambled), and the name you enter</td><td>To make your account and let you log in and reset your password</td><td>Our account database (Supabase)</td></tr>
+<tr><td>Your goal, practice account and lesson progress</td><td>So they follow you to any device</td><td>Our account database</td></tr>
+<tr><td>Alerts you set up (coin, price or dollar level), and your device’s notification address</td><td>To send you the alerts you asked for</td><td>Our account database</td></tr>
+<tr><td>Your Coinbase API key</td><td>To sign requests to your Coinbase account</td><td><b>Only in your browser</b>, locked so it can’t be read back. Never sent to us.</td></tr>
+<tr><td>Your Coinbase balances, orders and fills</td><td>To show your desk</td><td>Fetched live from Coinbase and shown in your browser. Our relay passes them along without storing them.</td></tr>
+<tr><td>Settings like your chosen coin, chart view and whether alerts are on</td><td>To remember your choices</td><td>Your browser’s local storage</td></tr>
+</tbody></table></div>
+<p>We don’t ask for your Coinbase password, ID documents or bank details, and we never can see or move your money.</p>
+
+<h2>Technical logs</h2>
+<p>Like most websites, our hosting providers may automatically keep short-lived technical logs (such as IP address, browser type and time of a request) to run and protect the service. We don’t use them to build profiles about you.</p>
+
+<h2>Who else is involved</h2>
+<ul>
+<li><b>Coinbase</b>: live prices, and your account if you connect it. Coinbase’s own privacy policy applies to your Coinbase account.</li>
+<li><b>Supabase</b>: hosts our account database, the relay that passes your signed requests to Coinbase, and our alert service.</li>
+<li><b>GitHub Pages</b>: hosts the website files.</li>
+<li><b>Google Fonts</b>: serves the fonts the site uses, so your browser contacts Google to load them.</li>
+<li><b>Your browser’s notification service</b> (for example Google, Apple or Mozilla): delivers alerts if you turn them on.</li>
+</ul>
+<p>We don’t sell or rent your personal information, and we don’t share it for advertising. We only share it when needed to run Trade Desk (the providers above), or when the law requires it.</p>
+
+<h2>How long we keep it</h2>
+<p>We keep your account data until you delete your account. Deleting your account removes your profile, saved progress, alerts and notification addresses from our database. Backups held by our providers are cleared on their normal schedule.</p>
+
+<h2>Your choices</h2>
+<ul>
+<li><b>See or change</b> your name and goal in the app.</li>
+<li><b>Delete your account</b>: open the account menu and choose “Delete account”.</li>
+<li><b>Disconnect Coinbase</b>: press Disconnect (this removes the key from your browser), and delete the key on Coinbase.</li>
+<li><b>Turn off alerts</b> in the app or in your browser’s settings.</li>
+<li>Depending on where you live, you may have more rights (such as to get a copy of your data or object to how it’s used). Contact us to use them.</li>
+</ul>
+
+<h2>Security</h2>
+<p>Each person can only read their own rows in our database. Connections are encrypted. Your Coinbase key is locked in your browser. No system is perfectly secure, so please use a strong password and keep your device locked.</p>
+
+<h2>Children</h2>
+<p>Trade Desk is for people 18 and older. We don’t knowingly collect information from anyone younger.</p>
+
+<h2>Changes</h2>
+<p>If we change this policy we’ll update the date at the top, and show a notice in the app for important changes.</p>
+
+<h2>Contact</h2>
+<p>Privacy questions or requests: <span data-contact>our GitHub page</span>.</p>
+<nav class="dc-foot" aria-label="More"><a href="terms.html">Terms of Service</a><a href="privacy.html">Privacy Policy</a><a href="risk.html">Risk notice</a><a href="setup.html">Coinbase key guide</a><a href="./">Trade Desk</a></nav>
+</main>
+<script src="js/config.js"></script>
+<script>
+  // Contact line: the support email from js/config.js, or the project's GitHub page until one is set.
+  (function () {
+    var e = (window.TD_CONFIG || {}).supportEmail || '';
+    var html = e ? '<a href="mailto:' + e + '">' + e + '</a>' : '<a href="https://github.com/JayDonatenow/trade-dec/issues" rel="noopener">our GitHub page</a>';
+    document.querySelectorAll('[data-contact]').forEach(function (el) { el.innerHTML = html; });
+  })();
+</script>
+</body>
+</html>

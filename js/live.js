@@ -498,14 +498,16 @@
           <li>Open <a href="https://portal.cdp.coinbase.com/api-keys/secret" target="_blank" rel="noopener noreferrer">Coinbase’s API key page</a> and sign in with your Coinbase account.</li>
           <li>Click <b>Create API key</b> and give it a name like “Trade Desk”.</li>
           <li>Under <b>API restrictions</b>, switch on <b>View</b> and <b>Trade</b>. Leave <b>Transfer</b> off. Trade Desk refuses keys that can transfer.</li>
-          <li>Under <b>Advanced settings</b>, choose <b>ECDSA</b> as the signature algorithm.</li>
+          <li>Under <b>Advanced settings</b>, choose <b>ECDSA</b> as the signature algorithm, and leave the <b>IP allowlist</b> empty (any IP).</li>
           <li>Click <b>Create</b>, then copy the <b>API key name</b> and the <b>Private key</b> into the boxes here. Coinbase only shows the private key once.</li>
+          <li class="lv-guide"><a href="setup.html" target="_blank" rel="noopener">Open the step-by-step guide with pictures →</a></li>
         </ol>
         <form class="lv-form" id="lvKeyF" autocomplete="off">
           <label class="ac-f"><span>API key name</span><input name="kname" spellcheck="false" placeholder="organizations/…/apiKeys/…"></label>
           <label class="ac-f"><span>Private key</span><textarea name="ksecret" rows="5" spellcheck="false" placeholder="-----BEGIN EC PRIVATE KEY-----"></textarea></label>
           ${msg ? `<p class="ac-msg${good ? ' good' : ''}" role="status">${esc(msg)}</p>` : ''}
-          <button class="ac-go" type="submit">Connect Coinbase</button>
+          <ul class="lv-checks" id="lvChecks" hidden aria-live="polite"></ul>
+          <div class="lv-kbtns"><button class="ap-btn ghost" type="button" data-lv="testkey">Test my key</button><button class="ac-go" type="submit">Connect Coinbase</button></div>
           <p class="lv-fine">Your private key is locked inside this browser the moment you press Connect: it can sign orders but can’t be read back, and it’s never sent to Trade Desk or anyone else. Log out or press Disconnect to remove it. On a shared computer, disconnect when you’re done.</p>
         </form>
       </div></section>`;
@@ -695,6 +697,7 @@
         </div>
       </div>
       <div class="td-px"><b id="tdPx">—</b><span id="tdCh"></span></div>
+      <button type="button" class="ap-btn ghost sm td-alert" data-al="new" title="Get a notification when the price or your result reaches a level"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>Set alert</button>
       <dl class="td-stats">
         <div><dt>24h high</dt><dd id="tdHi">—</dd></div>
         <div><dt>24h low</dt><dd id="tdLo">—</dd></div>
@@ -710,14 +713,14 @@
             <div class="td-legend" id="tdLegend"></div>
           </div>
           <div class="td-chart" id="tdChart"></div>
-          <p class="td-hint">Each candle is <span id="tdTfName">${TF_NAME[S.tf]}</span>. Scroll to zoom, drag to look back, double-click to reset.</p>
+          <p class="td-hint">Each candle is <span id="tdTfName">${TF_NAME[S.tf]}</span>. Scroll to zoom, drag to look back, double-click to reset. Grab a <b>⇕</b> line to move a target, stop or limit.</p>
         </section>
         <section class="ap-card td-pos" id="tdPos" aria-label="Your position"></section>
       </div>
       <aside class="td-side" id="tdSide" aria-label="Place an order"></aside>
     </div>
   </div>`;
-  const chart = window.TDChart ? window.TDChart($('#tdChart')) : null;
+  const chart = window.TDChart ? window.TDChart($('#tdChart'), { onDrop: (L, price) => lineDropped(L, price) }) : null;
 
   function chartLines() {
     const lines = [];
@@ -729,9 +732,23 @@
     for (const o of S.orders.filter((x) => String(x.product_id).split('-')[0] === S.coin)) {
       const cfg = o.order_configuration || {}, k = Object.keys(cfg)[0] || '', c = cfg[k] || {};
       if (k.startsWith('trigger_bracket')) {
-        lines.push({ price: num(c.limit_price), label: 'Target', kind: 'target' }, { price: num(c.stop_trigger_price), label: 'Stop', kind: 'stop' });
+        lines.push({ price: num(c.limit_price), label: 'Target', kind: 'target', drag: true, id: o.order_id + ':limit_price' }, { price: num(c.stop_trigger_price), label: 'Stop', kind: 'stop', drag: true, id: o.order_id + ':stop_trigger_price' });
       } else if (k.startsWith('stop_limit')) lines.push({ price: num(c.stop_price), label: 'Stop', kind: 'stop' });
-      else if (k.startsWith('limit')) lines.push({ price: num(c.limit_price), label: `Limit ${o.side === 'SELL' ? 'sell' : 'buy'}`, kind: o.side === 'SELL' ? 'target' : 'limit' });
+      else if (k.startsWith('limit')) lines.push({ price: num(c.limit_price), label: `Limit ${o.side === 'SELL' ? 'sell' : 'buy'}`, kind: o.side === 'SELL' ? 'target' : 'limit', drag: true, id: o.order_id + ':limit_price' });
+    }
+    // your price alerts (drag to move them)
+    if (window.TDAlerts) lines.push(...TDAlerts.linesFor(S.coin));
+    // what the order form would place, as lines you can drag to set the price
+    const f = form();
+    if (f && S.view === 'desk') {
+      const t = f.elements.type.value;
+      if (t === 'bracket' && S.side === 'SELL') {
+        const b = bracketPlan();
+        if (!b.err) lines.push({ price: b.target, label: 'New target', kind: 'target', drag: true, draft: true, id: 'tk:up' }, { price: b.stop, label: 'New stop', kind: 'stop', drag: true, draft: true, id: 'tk:dn' });
+      } else if (t === 'limit') {
+        const lp = num(f.elements.limit.value);
+        if (lp > 0) lines.push({ price: lp, label: S.side === 'SELL' ? 'Your limit sell' : 'Your limit buy', kind: 'limit', drag: true, draft: true, id: 'tk:limit' });
+      }
     }
     return lines.filter((l) => l.price > 0);
   }
@@ -744,7 +761,7 @@
     chart.set({ lines: ls });
     const lg = $('#tdLegend');
     const kinds = [...new Set(ls.map((l) => l.kind))];
-    const NAME = { entry: 'Your buy', target: 'Target', stop: 'Stop', limit: 'Limit buy' };
+    const NAME = { entry: 'Your buy', target: 'Target', stop: 'Stop', limit: 'Limit', alert: 'Alert' };
     if (lg) lg.innerHTML = kinds.map((k2) => `<span class="td-lg ${k2}">${NAME[k2]}</span>`).join('');
   }
 
@@ -946,6 +963,7 @@
     const go = $('#lvGo');
     if (go && !go.disabled) go.textContent = S.unlock ? `Preview: cancel order and sell all ${c}` : `Preview ${S.side === 'BUY' ? 'buy' : 'sell'} ${c}`;
     if (full) { const e = $('#lvTkErr'); if (e) e.hidden = true; }
+    updateLines();
   }
 
   const lockedOrders = (c) => S.orders.filter((o) => o.side === 'SELL' && String(o.product_id).split('-')[0] === c);
@@ -1159,6 +1177,131 @@
     });
   }
 
+  /* ---------- Dragging lines on the chart ---------- */
+  const priceText = (p) => (window.TDFmt ? TDFmt.px(p) : String(p)).replace(/,/g, '');
+  const resetLines = () => { linesKey = ''; updateLines(); };
+  function lineDropped(L, price) {
+    const f = form();
+    if (String(L.id).startsWith('al:')) {
+      if (window.TDAlerts) TDAlerts.move(String(L.id).slice(3), price, bidOf(S.coin)).catch((e) => toast(e.message, 4000)).finally(resetLines);
+      return;
+    }
+    if (String(L.id).startsWith('tk:')) {
+      if (!f) return resetLines();
+      if (L.id === 'tk:limit') f.elements.limit.value = priceText(price);
+      else {
+        const b = bracketPlan();
+        if (b.err) { resetLines(); return; }
+        if (L.id === 'tk:up') {
+          const up = price * b.base - b.value;
+          if (!(up > 0.004)) { toast('The target has to be above the current price.'); resetLines(); return; }
+          f.elements.up.value = up.toFixed(2);
+        } else {
+          const dn = b.value - price * b.base;
+          if (!(dn > 0.004) || !(price > 0)) { toast('The stop has to be below the current price.'); resetLines(); return; }
+          f.elements.dn.value = dn.toFixed(2);
+        }
+      }
+      linesKey = ''; syncTicket(false);
+      return;
+    }
+    const [id, field] = String(L.id).split(':');
+    const o = S.orders.find((x) => x.order_id === id);
+    if (!o) { resetLines(); return; }
+    moveOrder(o, field, price).catch((e) => { toast(e.message, 5000); resetLines(); });
+  }
+
+  // Coinbase can't edit a target + stop order in place, so moving one cancels it and places it again
+  // with the new price. Shown as a preview first; nothing changes until Confirm.
+  async function moveOrder(o, field, price) {
+    const cfg = o.order_configuration || {}, k = Object.keys(cfg)[0], c = cfg[k] || {};
+    const coin = String(o.product_id).split('-')[0];
+    const prod = await product(o.product_id);
+    const pInc = prod.price_increment || prod.quote_increment;
+    await loadPrices([coin + '-USD']).catch(() => {});
+    const bid = bidOf(coin), ask = askOf(coin);
+    const np = step(price, pInc, 'near');
+    const nc = { ...c, [field]: np };
+    const isBr = k.startsWith('trigger_bracket');
+    if (isBr) {
+      if (!(num(nc.limit_price) > bid)) throw new Error('The target has to stay above the current price.');
+      if (!(num(nc.stop_trigger_price) < bid)) throw new Error('The stop has to stay below the current price.');
+    }
+    if (num(np) === num(c[field])) { resetLines(); return; }
+    const neu = { ...o, order_configuration: { [k]: nc } };
+    const b = S.book[coin], avg = b && b.qty > 0 ? b.cost / b.qty : NaN, fr = feeRate();
+    const before = planOf(o, avg, fr), after = planOf(neu, avg, fr);
+    const base = num(c.base_size), d = describe(o);
+    const what = isBr ? (field === 'limit_price' ? 'target' : 'stop') : 'limit price';
+    const rows = [['Order', `Move your ${coin} ${what}`],
+      ['Change', `${usd(num(c[field]))} → ${usd(num(np))} per coin`],
+      ['Step 1', `Cancels your current ${d.type.toLowerCase()} order (${d.price})`],
+      ['Step 2', `Places it again with ${isBr ? `target ${usd(num(nc.limit_price))} / stop ${usd(num(nc.stop_trigger_price))}` : `limit ${usd(num(np))}`}`],
+      ['Amount', `${qty(base)} ${coin}`]];
+    if (o.side === 'SELL' && after) {
+      if (isBr) {
+        rows.push(['If the target hits', isFinite(after.atT) ? `${signed(after.atT, 2)} vs. what you paid` : `about ${usd(base * num(nc.limit_price), 2)}`],
+          ['If the stop hits', isFinite(after.atS) ? `${signed(after.atS, 2)} vs. what you paid` : `about ${usd(base * num(nc.stop_trigger_price), 2)}`]);
+        if (before && isFinite(before.atT)) rows.push(['Before the move', `${signed(before.atT, 2)} / ${signed(before.atS, 2)}`]);
+      } else rows.push(['If it fills', isFinite(after.atT) ? `${signed(after.atT, 2)} vs. what you paid` : `about ${usd(base * num(np), 2)}`]);
+    } else if (o.side === 'BUY') rows.push(['You’d pay about', `${usd(base * num(np), 2)} plus fee`]);
+    const warn = [];
+    if (!isBr && o.side === 'SELL' && num(np) <= bid) warn.push('That price is at or below the current price, so it would probably sell right away.');
+    if (!isBr && o.side === 'BUY' && num(np) >= ask) warn.push('That price is at or above the current price, so it would probably buy right away.');
+    dlg.innerHTML = `<form method="dialog" class="ac-box">
+      <button class="ac-x" value="no" aria-label="Close">×</button>
+      <h2>Move your ${esc(what)}?</h2>
+      <p class="ac-sub">Coinbase can’t change this order in place, so Trade Desk cancels it and places it again at the new price.</p>
+      <dl class="lv-pv">${rows.map(([a, v]) => `<div><dt>${esc(a)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      ${warn.length ? `<p class="lv-note">${warn.map(esc).join(' ')}</p>` : ''}
+      <p class="lv-note">For a moment between the two steps your ${esc(coin)} has no automatic sell points. If placing the new order fails, it stays that way until you set them again.</p>
+      <p class="ac-msg" id="lvPvErr" hidden></p>
+      <div class="lv-pv-btns"><button class="ac-btn ghost" value="no">Keep it as it was</button><button type="button" class="ac-go" id="lvConfirm">Confirm move</button></div>
+    </form>`;
+    let moved = false;
+    dlg.addEventListener('close', () => { if (!moved) resetLines(); }, { once: true });
+    dlg.showModal();
+    dlg.querySelector('#lvConfirm').addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget, er = dlg.querySelector('#lvPvErr');
+      btn.disabled = true; er.hidden = true; btn.textContent = 'Cancelling the old order…';
+      let cancelled = false;
+      try {
+        const cr = await cb('POST', '/orders/batch_cancel', { body: { order_ids: [o.order_id] } });
+        const bad = (cr.results || []).find((x) => x.success === false);
+        if (bad) throw new Error('Coinbase couldn’t cancel the old order, so nothing changed. ' + (plainReason(bad.failure_reason) || ''));
+        cancelled = true;
+        btn.textContent = 'Placing the new order…';
+        // the coins (or cash) come back a moment after the cancel; retry while Coinbase catches up
+        let r, lastErr;
+        for (let i = 0; i < 8; i++) {
+          await new Promise((res) => setTimeout(res, i ? 800 : 400));
+          try {
+            r = await cb('POST', '/orders', { body: { client_order_id: crypto.randomUUID(), product_id: o.product_id, side: o.side, order_configuration: { [k]: nc } } });
+            if (r.success) break;
+            lastErr = new Error(coinbaseMessage(r));
+            if (!/INSUFFICIENT|insufficient|not enough|hold/i.test(JSON.stringify(r))) break;
+          } catch (e) { lastErr = e; if (!/insufficient|not enough/i.test(e.message)) break; }
+        }
+        if (!r || !r.success) throw lastErr || new Error('Coinbase didn’t accept the new order.');
+        moved = true;
+        dlg.close();
+        toast(`Moved: ${coin} ${what} is now ${usd(num(np))}.`);
+        S.histAt = 0;
+        setTimeout(() => refresh(true), 600);
+        setTimeout(() => refresh(true), 3000);
+      } catch (e) {
+        if (cancelled) {
+          moved = true;
+          er.textContent = `Your old order was cancelled, but the new one wasn’t placed: ${e.message} Your ${coin} is in your account without automatic sell points. Set them again from the Trade ticket.`;
+          er.hidden = false; btn.textContent = 'Not placed';
+          refresh(true);
+          return;
+        }
+        er.textContent = e.message; er.hidden = false; btn.disabled = false; btn.textContent = 'Try again';
+      }
+    });
+  }
+
   async function cancelOrder(id, btn) {
     const o = S.orders.find((x) => x.order_id === id);
     const d = o ? describe(o) : null;
@@ -1185,32 +1328,50 @@
   }
 
   /* ---------- Connect and disconnect ---------- */
-  async function connect(f) {
-    const go = f.querySelector('.ac-go');
-    go.disabled = true; go.textContent = 'Checking your key…';
-    let k;
+  // Checks a pasted key step by step and shows each result, so a problem says exactly what to fix.
+  // save=false is "Test my key": nothing is stored.
+  async function checkKey(f, save) {
+    const list = $('#lvChecks'), btns = f.querySelectorAll('button');
+    const items = [];
+    const draw = () => { list.hidden = false; list.innerHTML = items.map(([st, t, d]) => `<li class="${st}"><span class="lv-ck" aria-hidden="true">${st === 'ok' ? '✓' : st === 'bad' ? '✕' : st === 'warn' ? '!' : '…'}</span><div><b>${esc(t)}</b>${d ? `<small>${esc(d)}</small>` : ''}</div></li>`).join(''); };
+    const addCheck = (t) => { items.push(['run', t, '']); draw(); return items.length - 1; };
+    const done = (i, st, d = '') => { items[i][0] = st; items[i][2] = d; draw(); };
+    const old = $('.lv-connect .ac-msg'); if (old) old.remove();
+    btns.forEach((b) => { b.disabled = true; });
+    const prevKey = S.key;
+    let k, ok = false;
     try {
-      k = await readKey(f.elements.kname.value, f.elements.ksecret.value);
-      f.elements.ksecret.value = '';
+      let i = addCheck('Key looks right');
+      try { k = await readKey(f.elements.kname.value, f.elements.ksecret.value); done(i, 'ok', k.alg === 'ES256' ? 'ECDSA key' : 'Ed25519 key'); }
+      catch (e) { done(i, 'bad', e.message); return; }
+      i = addCheck('Coinbase accepts the key');
+      let perms;
       S.key = k;
-      const perms = await cb('GET', '/key_permissions');
-      if (perms.can_transfer) {
-        S.key = null;
-        paintConnect('This key can transfer money out of your Coinbase, so Trade Desk won’t use it. On Coinbase, delete that key and make a new one with only View and Trade switched on.');
-        return;
-      }
-      if (!perms.can_view) throw new Error('This key needs View switched on.');
+      try { perms = await cb('GET', '/key_permissions'); done(i, 'ok'); }
+      catch (e) { done(i, 'bad', e.message); return; }
+      i = addCheck('Can see your account (View)');
+      if (!perms.can_view) { done(i, 'bad', 'Switch on View for this key on Coinbase.'); return; }
+      done(i, 'ok');
+      i = addCheck('Can place orders (Trade)');
+      done(i, perms.can_trade ? 'ok' : 'warn', perms.can_trade ? '' : 'Trade is off: you’ll see your account but can’t place orders. Make a new key with Trade on to trade here.');
+      i = addCheck('Can’t move money out (Transfer off)');
+      if (perms.can_transfer) { done(i, 'bad', 'This key can transfer money out of your Coinbase, so Trade Desk won’t use it. Delete it on Coinbase and make one with only View and Trade.'); return; }
+      done(i, 'ok');
+      i = addCheck('Portfolio');
+      done(i, 'ok', perms.portfolio_type ? `Uses your ${String(perms.portfolio_type).toLowerCase() === 'default' ? 'main (Default)' : String(perms.portfolio_type).toLowerCase()} portfolio` : 'Found');
+      ok = true;
+      if (!save) { items.push(['ok', 'Your key is ready', 'Press Connect Coinbase to start using it.']); draw(); return; }
+      f.elements.ksecret.value = '';
       S.perms = perms;
       await saveKey(S.uid, { name: k.name, alg: k.alg, key: k.key, added: Date.now() });
       S.view = 'desk'; S.loaded = false;
       paint(); loadFee(); refresh(true);
       toast('Coinbase connected.');
-    } catch (e) {
-      S.key = null;
-      paintConnect(e.message);
-      const ff = $('#lvKeyF'); if (ff && k) ff.elements.kname.value = k.name;
+    } finally {
+      if (!(ok && save)) { S.key = prevKey && S.view === 'desk' ? prevKey : null; btns.forEach((b) => { b.disabled = false; }); }
     }
   }
+  const connect = (f) => checkKey(f, true);
   async function disconnect() {
     if (!confirm('Disconnect Coinbase from Trade Desk on this device? Your Coinbase account and orders aren’t changed. You can also delete the key on Coinbase’s API key page.')) return;
     try { await dropKey(S.uid); } catch {}
@@ -1236,6 +1397,7 @@
     switch (b.dataset.lv) {
       case 'login': { const lb = [...document.querySelectorAll('.ac-slot button')].find((x) => /log in/i.test(x.textContent)); if (lb) lb.click(); break; }
       case 'refresh': S.histAt = 0; refresh(true); break;
+      case 'testkey': { const kf = $('#lvKeyF'); if (kf) checkKey(kf, false); break; }
       case 'alerts': toggleAlerts(); break;
       case 'disconnect': disconnect(); break;
       case 'cancel': cancelOrder(b.dataset.id, b); break;
@@ -1303,7 +1465,15 @@
     setCoin(sym, { side: side || undefined, focus: !!side && S.view === 'desk' });
     if (window.trShowTab) window.trShowTab('tab-trade', true);
   }
-  window.TDLive = { forgetAll: () => dropAll().catch(() => {}), open };
+  window.TDLive = {
+    forgetAll: () => dropAll().catch(() => {}), open,
+    coin: () => S.coin,
+    price: (c) => bidOf(c),
+    // what you hold of a coin and what it cost (for "I'm up / down $X" alerts); null when unknown
+    pos: (c) => { const h = holding(c); if (!h || !S.loaded) return null; const p = position(h); return p.known > 0 && isFinite(p.cost) ? { qty: p.known, cost: p.cost, fee: feeRate(), bid: p.bid, pl: p.pl } : null; },
+    lines: () => resetLines(),
+    toast: (t, ms, k) => toast(t, ms, k),
+    lineY: (id) => { const l = chartLines().find((x) => x.id === id); return l && chart ? chart.yOf(l.price) : NaN; } };
   document.addEventListener('td:tab', (e) => {
     if (e.detail === 'tab-trade') { if (!candleAt) loadCandles(); else if (Date.now() - candleAt > 300000) loadCandles(true); if (chart) requestAnimationFrame(() => chart.redraw()); }
     if (S.view === 'desk' && (e.detail === 'tab-home' || e.detail === 'tab-trade')) refresh(true);

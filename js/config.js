@@ -7,9 +7,13 @@
                     This key is made to be public: it ships in every visitor's browser, and the
                     row level security rules in supabase/schema.sql keep each person's data private.
                     Never put the "service_role" / "secret" key here.
-   google:          true once Google sign-in is switched on in Supabase → Authentication → Providers. */
+   google:          true once Google sign-in is switched on in Supabase → Authentication → Providers.
+   supportEmail:    your support address, shown on the legal pages. */
 window.TD_CONFIG = {
   supabaseUrl: 'https://bbpsribfbuxfppyoxhnh.supabase.co',
   supabaseAnonKey: 'sb_publishable_KMMcUlQ8fu58WybsuxTU7g_09amrFH4',
   google: false,
+  // Where people can reach you (shown on the Terms and Privacy pages). Fill in once you have an
+  // address at your own domain, e.g. support@yourdomain.com. Empty = a link to the GitHub page.
+  supportEmail: "",
 };
