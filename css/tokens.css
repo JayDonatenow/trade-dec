@@ -6,11 +6,11 @@
   --cds-font-size-caption: 12px; --cds-font-size-body: 14px; --cds-font-size-heading: 16px;
   --cds-font-weight-medium: 500;
   --cds-ease-out: cubic-bezier(.2, .8, .2, 1); --cds-dur-slow: 320ms;
-  --cds-text-secondary: #8b95aa; --cds-border: rgba(132, 152, 196, .2);
-  --cds-surface-popover: #0e1421; --cds-shadow-popover: 0 12px 32px rgba(0, 0, 0, .55);
-  --cds-chart-grid: rgba(132, 152, 196, .08); --cds-chart-axis: #3a4350; --cds-chart-reference: #6b7585; --cds-chart-muted: #4a5361;
+  --cds-text-secondary: #94a0b2; --cds-border: rgba(148, 163, 184, .2);
+  --cds-surface-popover: #151a22; --cds-shadow-popover: 0 12px 32px rgba(0, 0, 0, .55);
+  --cds-chart-grid: rgba(148, 163, 184, .08); --cds-chart-axis: #3a4350; --cds-chart-reference: #6b7585; --cds-chart-muted: #4a5361;
   --font-anthropic-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 html { -webkit-text-size-adjust: 100%; }
-html, body { margin: 0; min-height: 100%; background: #04060b; }
-body { font-family: var(--font-anthropic-sans); font-size: 14px; line-height: 1.5; color: #eef2fb; }
+html, body { margin: 0; min-height: 100%; background: #0a0d12; }
+body { font-family: var(--font-anthropic-sans); font-size: 14px; line-height: 1.5; color: #e7ecf3; }

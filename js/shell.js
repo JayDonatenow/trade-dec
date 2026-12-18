@@ -1,34 +1,43 @@
-/* Trade Desk web: tabs, the live price tape, the Home page's markets, and the phone tab bar. */
+/* Trade Desk web: navigation (sidebar, phone tab bar, coin search), the live price tape,
+   Home's most-traded list, and the Markets tab. Prices tick live through TDStream. */
 (() => {
   const root = document.querySelector('.tr');
   const $ = (s, el = document) => el.querySelector(s);
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const px = (p) => (!(p > 0) ? '—' : '$' + (p >= 1000 ? p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : p >= 1 ? p.toFixed(p >= 100 ? 2 : 4) : p.toPrecision(4)));
   const big = (v) => (!(v > 0) ? '—' : v >= 1e9 ? '$' + (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? '$' + (v / 1e6).toFixed(1) + 'M' : '$' + (v / 1e3).toFixed(0) + 'K');
+  const pct = (v) => (isFinite(v) ? (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '%' : '—');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const STABLE = /^(USDC|USDT|DAI|PYUSD|EURC|GUSD|USDS|FDUSD|TUSD|USD1)$/;
 
-  /* ---------- Tabs: one panel at a time, kept in the address bar ---------- */
+  /* ---------- Sections: one at a time, kept in the address bar ---------- */
   const tabs = [...document.querySelectorAll('.tr-tabs a[data-tab]')];
   const panels = [...document.querySelectorAll('.tr-panel')];
   const dock = $('.up-dock');
+  const TITLES = { 'tab-home': 'Home', 'tab-trade': 'Trade', 'tab-markets': 'Markets', 'tab-practice': 'Practice', 'tab-school': 'School' };
   window.trShowTab = (id, scroll) => {
     const p = document.getElementById(id);
     if (!p || !p.classList.contains('tr-panel')) return;
     for (const x of panels) x.hidden = x !== p;
     for (const a of tabs) { const on = a.dataset.tab === id; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }
-    for (const b of dock.querySelectorAll('[data-go]')) b.classList.toggle('on', b.dataset.go === id);
+    for (const b of dock.querySelectorAll('[data-go]')) { const on = b.dataset.go === id; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
     root.dataset.tab = id;
+    document.title = `${TITLES[id] || 'Trade Desk'} · Trade Desk`;
     if (location.hash.slice(1) !== id) { try { history.replaceState(null, '', id === 'tab-home' ? location.pathname : '#' + id); } catch {} }
     if (scroll) window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
     if (id === 'tab-home') homeTick();
+    if (id === 'tab-markets') mkShow();
+    document.dispatchEvent(new CustomEvent('td:tab', { detail: id }));
   };
   for (const a of tabs) a.addEventListener('click', (e) => { e.preventDefault(); trShowTab(a.dataset.tab, true); });
   dock.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) trShowTab(b.dataset.go, true); });
   root.addEventListener('click', (e) => {
     const g = e.target.closest('[data-goto]');
-    if (!g) return;
-    e.preventDefault();
-    trShowTab(g.dataset.goto, true);
+    if (g) { e.preventDefault(); trShowTab(g.dataset.goto, true); return; }
+    const o = e.target.closest('[data-open]');
+    if (o) { e.preventDefault(); openCoin(o.dataset.open); return; }
+    const pr = e.target.closest('[data-practice]');
+    if (pr) { e.preventDefault(); practice(pr.dataset.practice); }
   });
   const fromHash = () => {
     const want = decodeURIComponent(location.hash.slice(1));
@@ -38,25 +47,92 @@
   };
   addEventListener('hashchange', fromHash);
 
-  /* ---------- Open a coin in Practice ---------- */
+  /* ---------- Open a coin: its chart on Trade (or Practice) ---------- */
+  function openCoin(sym) {
+    if (window.TDLive && window.TDLive.open) window.TDLive.open(sym);
+    else practice(sym);
+  }
   async function practice(sym) {
     trShowTab('tab-practice', true);
     for (let i = 0; i < 40 && !window.PD; i++) await new Promise((r) => setTimeout(r, 100));
     if (window.PD) window.PD.setup({ sym, side: 'buy', type: 'market', focus: 'chart' });
   }
+  window.TDOpen = openCoin;
 
-  /* ---------- Live price tape (same as the desk) ---------- */
+  /* ---------- All coins (shared by search, Markets and Home) ---------- */
+  let ALL = null, allAt = 0;
+  async function allCoins() {
+    if (ALL && Date.now() - allAt < 120e3) return ALL;
+    const r = await TDWeb.callTool('Coinbase', 'coinbase_products_list', { product_type: 'SPOT', limit: 1000 });
+    ALL = (r.products || [])
+      .filter((p) => p.quote_currency_id === 'USD' && p.status === 'online' && !p.trading_disabled && +p.price > 0 && !STABLE.test(p.base_currency_id))
+      .map((p) => ({ s: p.base_currency_id, name: p.base_name || p.base_currency_id, p: +p.price, ch: +p.price_percentage_change_24h, vol: (+p.volume_24h || 0) * +p.price }))
+      .sort((a, b) => b.vol - a.vol);
+    allAt = Date.now();
+    return ALL;
+  }
+  const live = (r) => {
+    const t = window.TDStream && TDStream.get(r.s + '-USD');
+    if (!t) return { p: r.p, ch: r.ch, t: null };
+    return { p: t.price, ch: t.open24 > 0 ? (t.price / t.open24 - 1) * 100 : r.ch, t };
+  };
+
+  /* ---------- Coin search (top bar) ---------- */
+  const sIn = $('#gSearch'), sOut = $('#gResults');
+  let sHits = [], sSel = 0;
+  async function search() {
+    const q = sIn.value.trim().toLowerCase();
+    if (!q) { closeSearch(); return; }
+    let list = [];
+    try { list = await allCoins(); } catch { sOut.innerHTML = '<p class="ap-r-none">Couldn’t load coins. Check your internet connection.</p>'; sOut.hidden = false; return; }
+    sHits = list.filter((r) => r.s.toLowerCase().startsWith(q) || r.name.toLowerCase().includes(q))
+      .sort((a, b) => (b.s.toLowerCase() === q) - (a.s.toLowerCase() === q) || (b.s.toLowerCase().startsWith(q)) - (a.s.toLowerCase().startsWith(q)) || b.vol - a.vol)
+      .slice(0, 8);
+    sSel = 0;
+    sOut.innerHTML = sHits.length ? sHits.map((r, i) => {
+      const l = live(r);
+      return `<button type="button" role="option" class="ap-r${i === sSel ? ' on' : ''}" data-i="${i}" aria-selected="${i === sSel}">
+        <span class="ap-r-c"><b>${esc(r.s)}</b><span>${esc(r.name)}</span></span>
+        <span class="ap-r-p">${px(l.p)}<em class="${l.ch >= 0 ? 'up' : 'dn'}">${pct(l.ch)}</em></span></button>`;
+    }).join('') : `<p class="ap-r-none">No coin matches “${esc(sIn.value.trim())}”.</p>`;
+    sOut.hidden = false; sIn.setAttribute('aria-expanded', 'true');
+  }
+  function pick(i) { const r = sHits[i]; if (!r) return; sIn.value = ''; closeSearch(); sIn.blur(); openCoin(r.s); }
+  function closeSearch() { sOut.hidden = true; sIn.setAttribute('aria-expanded', 'false'); }
+  sIn.addEventListener('input', search);
+  sIn.addEventListener('focus', () => { if (sIn.value.trim()) search(); allCoins().catch(() => {}); });
+  sIn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!sHits.length) return;
+      sSel = (sSel + (e.key === 'ArrowDown' ? 1 : -1) + sHits.length) % sHits.length;
+      sOut.querySelectorAll('.ap-r').forEach((b, i) => { b.classList.toggle('on', i === sSel); b.setAttribute('aria-selected', String(i === sSel)); });
+    } else if (e.key === 'Enter') { e.preventDefault(); pick(sSel); }
+    else if (e.key === 'Escape') { sIn.value = ''; closeSearch(); sIn.blur(); }
+  });
+  sOut.addEventListener('mousedown', (e) => { const b = e.target.closest('[data-i]'); if (b) { e.preventDefault(); pick(+b.dataset.i); } });
+  sIn.addEventListener('blur', () => setTimeout(closeSearch, 120));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && !e.metaKey && !e.ctrlKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); sIn.focus(); }
+  });
+
+  /* ---------- Live feed status (sidebar) ---------- */
+  const feed = $('#apFeed');
+  setInterval(() => { feed.textContent = window.TDStream && TDStream.live() ? 'Live prices · streaming' : 'Live prices · checking every few seconds'; }, 1500);
+
+  /* ---------- Live price tape ---------- */
   const TAPE = [['STRK', 'Starknet'], ['BTC', 'Bitcoin'], ['ETH', 'Ethereum'], ['SOL', 'Solana'], ['XRP', 'XRP'], ['DOGE', 'Dogecoin']];
   const tpGet = (id) => { const d = dash.data(id); return d && d.status === 'ok' ? d.data : null; };
   function tpRows() {
     const books = (tpGet('pd_bba') || {}).pricebooks || [];
     return TAPE.map(([s, name]) => {
+      const tk = window.TDStream && TDStream.get(s + '-USD');
       const b = books.find((x) => x.product_id === s + '-USD');
       const bid = b && b.bids && b.bids[0] ? +b.bids[0].price : NaN, ask = b && b.asks && b.asks[0] ? +b.asks[0].price : NaN;
       const list = ((tpGet('pd_day_' + s) || {}).candles || []).map((c) => ({ t: +c.start * 1000, o: +c.open, h: +c.high, l: +c.low, c: +c.close })).filter((c) => c.c > 0).sort((a, z) => a.t - z.t);
       const last = list.length ? list[list.length - 1].c : NaN;
-      const p = bid > 0 && ask > 0 ? (bid + ask) / 2 : last;
-      const since = Date.now() - 864e5, ref = (list.find((c) => c.t >= since) || list[0] || {}).o;
+      const p = tk ? tk.price : bid > 0 && ask > 0 ? (bid + ask) / 2 : last;
+      const since = Date.now() - 864e5, ref = tk && tk.open24 > 0 ? tk.open24 : (list.find((c) => c.t >= since) || list[0] || {}).o;
       const ch = p > 0 && ref > 0 ? p / ref - 1 : null;
       const line = list.slice(-16).map((c, i, a) => (i === a.length - 1 && p > 0 ? { ...c, h: Math.max(c.h, p), l: Math.min(c.l, p), c: p } : c));
       return { s, name, px: p, ch, line };
@@ -71,52 +147,49 @@
     }).join('');
     return `<svg viewBox="0 0 ${w} ${h}" class="${cls} ${up ? 'up' : 'dn'}" aria-hidden="true">${body}</svg>`;
   }
+  window.TDSpark = spark;
   const tpLast = {};
+  let tapeEl = null;
   dash.draw('tape', {
     mount(el) {
+      tapeEl = el;
       el.innerHTML = '<div class="tp-lbl"><span class="tr-live" aria-hidden="true"></span>Markets · 24h</div><div class="tp-win"><div class="tp-run"></div></div>';
-      setInterval(() => { if (!document.hidden && root.dataset.tab === 'tab-home') dash.refresh('pd_bba'); }, 5000);
+      setInterval(() => { if (!document.hidden && !(window.TDStream && TDStream.live())) dash.refresh('pd_bba'); }, 5000);
       setInterval(() => { if (!document.hidden) for (const [s] of TAPE) dash.refresh('pd_day_' + s); }, 300000);
-      el.addEventListener('click', (e) => { const i = e.target.closest('[data-tp]'); if (i) practice(i.dataset.tp); });
+      el.addEventListener('click', (e) => { const i = e.target.closest('[data-tp]'); if (i) openCoin(i.dataset.tp); });
+      if (window.TDStream) TDStream.watch(TAPE.map(([s]) => s + '-USD'));
       return {};
     },
-    update(el) {
-      const run = el.querySelector('.tp-run');
-      const rows = tpRows();
-      if (!rows.some((r) => r.px > 0)) {
-        const st = (dash.data('pd_bba') || {}).status;
-        run.innerHTML = `<span class="tp-wait">${st === 'error' ? 'Live prices didn’t load. Check your internet connection.' : 'Loading live prices…'}</span>`;
-        return;
-      }
-      if (!run.querySelector('.tp-set')) {
-        const one = rows.map((r) => `<span class="tp-i" data-tp="${r.s}" title="Practice ${esc(r.name)}"></span>`).join('');
-        run.innerHTML = `<div class="tp-set">${one}</div><div class="tp-set" aria-hidden="true">${one}</div>`;
-      }
-      for (const r of rows) {
-        const prev = tpLast[r.s], dir = prev > 0 && r.px > 0 && r.px !== prev ? (r.px > prev ? 'fl-up' : 'fl-dn') : '';
-        tpLast[r.s] = r.px;
-        const up = r.ch == null || r.ch >= 0;
-        const pct = r.ch == null ? '' : `<em class="${up ? 'up' : 'dn'}">${up ? '▲' : '▼'} ${Math.abs(r.ch * 100).toFixed(2)}%</em>`;
-        for (const n of run.querySelectorAll(`[data-tp="${r.s}"]`)) {
-          n.innerHTML = `<b>${r.s}</b><span class="tp-px">${px(r.px)}</span>${pct}${spark(r.line, up)}`;
-          if (dir) { n.classList.remove('fl-up', 'fl-dn'); void n.offsetWidth; n.classList.add(dir); }
-        }
-      }
-    },
+    update(el) { paintTape(el); },
   });
+  function paintTape(el) {
+    const run = el.querySelector('.tp-run');
+    const rows = tpRows();
+    if (!rows.some((r) => r.px > 0)) {
+      const st = (dash.data('pd_bba') || {}).status;
+      run.innerHTML = `<span class="tp-wait">${st === 'error' ? 'Live prices didn’t load. Check your internet connection.' : 'Loading live prices…'}</span>`;
+      return;
+    }
+    if (!run.querySelector('.tp-set')) {
+      const one = rows.map((r) => `<span class="tp-i" data-tp="${r.s}" title="Open ${esc(r.name)}"></span>`).join('');
+      run.innerHTML = `<div class="tp-set">${one}</div><div class="tp-set" aria-hidden="true">${one}</div>`;
+    }
+    for (const r of rows) {
+      const prev = tpLast[r.s], dir = prev > 0 && r.px > 0 && r.px !== prev ? (r.px > prev ? 'fl-up' : 'fl-dn') : '';
+      tpLast[r.s] = r.px;
+      const up = r.ch == null || r.ch >= 0;
+      const pc = r.ch == null ? '' : `<em class="${up ? 'up' : 'dn'}">${up ? '▲' : '▼'} ${Math.abs(r.ch * 100).toFixed(2)}%</em>`;
+      for (const n of run.querySelectorAll(`[data-tp="${r.s}"]`)) {
+        n.innerHTML = `<b>${r.s}</b><span class="tp-px">${px(r.px)}</span>${pc}${spark(r.line, up)}`;
+        if (dir) { n.classList.remove('fl-up', 'fl-dn'); void n.offsetWidth; n.classList.add(dir); }
+      }
+    }
+  }
 
   /* ---------- Home: the most traded coins right now ---------- */
-  const HM = { list: null, spark: {}, sparkAt: 0, err: '', last: {} };
+  const HM = { list: null, spark: {}, sparkAt: 0, err: '', last: {}, unwatch: null };
   const body = $('#hmBody');
   const updated = $('#hmUpdated');
-  async function loadList() {
-    const r = await TDWeb.callTool('Coinbase', 'coinbase_products_list', { product_type: 'SPOT', limit: 1000 });
-    return (r.products || [])
-      .filter((p) => p.quote_currency_id === 'USD' && p.status === 'online' && !p.trading_disabled && +p.price > 0 && !/^(USDC|USDT|DAI|PYUSD|EURC|GUSD)$/.test(p.base_currency_id))
-      .map((p) => ({ s: p.base_currency_id, name: p.base_name || p.base_currency_id, p: +p.price, ch: +p.price_percentage_change_24h, vol: (+p.volume_24h || 0) * +p.price }))
-      .sort((a, b) => b.vol - a.vol)
-      .slice(0, 12);
-  }
   async function loadSparks(list) {
     await Promise.all(list.map(async (r) => {
       try {
@@ -139,51 +212,128 @@
       body.innerHTML = `<tr><td colspan="7" class="hm-wait">${HM.err ? esc(HM.err) : 'Loading live prices from Coinbase…'}</td></tr>`;
       return;
     }
-    body.innerHTML = HM.list.map((r, i) => {
-      const s = HM.spark[r.s] || [];
-      const ref = s.length ? s[0].o : NaN;
-      const ch = ref > 0 ? (r.p / ref - 1) * 100 : r.ch;
-      const up = !(ch < 0);
-      const line = s.length ? s.map((c, j, a) => (j === a.length - 1 ? { ...c, h: Math.max(c.h, r.p), l: Math.min(c.l, r.p), c: r.p } : c)) : [];
-      const prev = HM.last[r.s], fl = prev > 0 && prev !== r.p ? (r.p > prev ? ' fl-up' : ' fl-dn') : '';
-      HM.last[r.s] = r.p;
-      return `<tr data-sym="${esc(r.s)}" tabindex="0" aria-label="Practice ${esc(r.name)}">
+    if (!body.querySelector('tr[data-sym]')) {
+      body.innerHTML = HM.list.map((r, i) => `<tr data-sym="${esc(r.s)}" tabindex="0" aria-label="Open ${esc(r.name)}">
         <td class="hm-n">${i + 1}</td>
         <td><span class="hm-coin"><b>${esc(r.s)}</b><span>${esc(r.name)}</span></span></td>
-        <td class="num"><span class="hm-px${fl}">${px(r.p)}</span></td>
-        <td class="num ${up ? 'up' : 'dn'}">${isFinite(ch) ? (up ? '+' : '−') + Math.abs(ch).toFixed(2) + '%' : '—'}</td>
-        <td class="hm-sp">${spark(line, up, 120, 32, 'hm-cs tp-cs')}</td>
+        <td class="num"><span class="hm-px"></span></td><td class="num hm-ch"></td><td class="hm-sp"></td>
         <td class="num hm-vol">${big(r.vol)}</td>
-        <td class="hm-go"><button type="button" class="hm-btn" data-sym="${esc(r.s)}">Practice</button></td>
-      </tr>`;
-    }).join('');
+        <td class="hm-go"><span class="hm-acts"><button type="button" class="hm-btn" data-open="${esc(r.s)}">Trade</button><button type="button" class="hm-btn ghost" data-practice="${esc(r.s)}">Practice</button></span></td>
+      </tr>`).join('');
+    }
+    for (const r of HM.list) homeRow(r, false);
     updated.textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  }
+  function homeRow(r, sparkOnly) {
+    const tr = body.querySelector(`tr[data-sym="${r.s}"]`);
+    if (!tr) return;
+    const l = live(r), p = l.p;
+    const s = HM.spark[r.s] || [];
+    const ref = l.t && l.t.open24 > 0 ? l.t.open24 : s.length ? s[0].o : NaN;
+    const ch = ref > 0 ? (p / ref - 1) * 100 : r.ch;
+    const up = !(ch < 0);
+    const pxEl = tr.querySelector('.hm-px'), chEl = tr.querySelector('.hm-ch');
+    const prev = HM.last[r.s];
+    if (!sparkOnly || prev !== p) {
+      pxEl.textContent = px(p);
+      if (prev > 0 && prev !== p) { pxEl.classList.remove('fl-up', 'fl-dn'); void pxEl.offsetWidth; pxEl.classList.add(p > prev ? 'fl-up' : 'fl-dn'); }
+      HM.last[r.s] = p;
+      chEl.textContent = pct(ch); chEl.className = 'num hm-ch ' + (up ? 'up' : 'dn');
+    }
+    const line = s.length ? s.map((c, j, a) => (j === a.length - 1 ? { ...c, h: Math.max(c.h, p), l: Math.min(c.l, p), c: p } : c)) : [];
+    tr.querySelector('.hm-sp').innerHTML = spark(line, up, 120, 32, 'hm-cs tp-cs');
   }
   let busy = false;
   async function homeTick() {
     if (busy || document.hidden || root.dataset.tab !== 'tab-home') return;
     busy = true;
     try {
-      if (!HM.list) { HM.list = await loadList(); renderHome(); }
+      if (!HM.list) {
+        HM.list = (await allCoins()).slice(0, 12).map((r) => ({ ...r }));
+        if (window.TDStream) HM.unwatch = TDStream.watch(HM.list.map((r) => r.s + '-USD'));
+        renderHome();
+      }
       if (Date.now() - HM.sparkAt > 300e3) await loadSparks(HM.list);
-      await loadPrices(HM.list);
+      if (!(window.TDStream && TDStream.live())) await loadPrices(HM.list);
       HM.err = '';
-    } catch (err) {
+    } catch {
       HM.err = 'Live prices didn’t load. Check your internet connection; this retries by itself.';
     }
     busy = false;
     renderHome();
   }
-  body.addEventListener('click', (e) => { const r = e.target.closest('[data-sym]'); if (r) practice(r.dataset.sym); });
-  body.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-sym]')) { e.preventDefault(); practice(e.target.dataset.sym); } });
+  body.addEventListener('click', (e) => { if (e.target.closest('button')) return; const r = e.target.closest('tr[data-sym]'); if (r) openCoin(r.dataset.sym); });
+  body.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-sym]')) { e.preventDefault(); openCoin(e.target.dataset.sym); } });
   setInterval(homeTick, 5000);
   document.addEventListener('visibilitychange', homeTick);
+
+  /* ---------- Markets tab: every coin, live ---------- */
+  const MK = { sort: 'vol', q: '', n: 50, unwatch: null, built: false };
+  const mk = $('#mkApp');
+  function mkShell() {
+    mk.innerHTML = `<div class="ap-head"><div><h1>Markets</h1><p class="ap-sub">Every coin you can trade on Coinbase in US dollars. Prices update live. Tap a coin for its chart.</p></div></div>
+      <div class="ap-card">
+        <div class="mk-tools">
+          <label class="mk-q">${'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'}<input type="search" id="mkQ" placeholder="Filter by name or symbol" autocomplete="off" spellcheck="false" aria-label="Filter coins"></label>
+          <div class="ap-seg" role="group" aria-label="Sort">
+            <button type="button" data-sort="vol" aria-pressed="true">Most traded</button><button type="button" data-sort="up" aria-pressed="false">Top gainers</button><button type="button" data-sort="dn" aria-pressed="false">Top losers</button><button type="button" data-sort="az" aria-pressed="false">A–Z</button>
+          </div>
+        </div>
+        <div class="hm-scroll"><table class="hm-table mk-table"><thead><tr><th class="hm-n">#</th><th>Coin</th><th class="num">Price</th><th class="num">24h</th><th class="num hm-vol">24h traded</th><th class="hm-go"><span class="tr-sr">Actions</span></th></tr></thead><tbody id="mkBody"><tr><td colspan="6" class="hm-wait">Loading every coin…</td></tr></tbody></table></div>
+        <div class="mk-more" id="mkMore"></div>
+      </div>`;
+    MK.built = true;
+    $('#mkQ').addEventListener('input', (e) => { MK.q = e.target.value.trim().toLowerCase(); MK.n = 50; mkRender(); });
+    mk.querySelector('.ap-seg').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-sort]'); if (!b) return;
+      MK.sort = b.dataset.sort; MK.n = 50;
+      mk.querySelectorAll('[data-sort]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      mkRender();
+    });
+    $('#mkMore').addEventListener('click', (e) => { if (e.target.closest('button')) { MK.n += 50; mkRender(); } });
+    $('#mkBody').addEventListener('click', (e) => { if (e.target.closest('button')) return; const r = e.target.closest('tr[data-sym]'); if (r) openCoin(r.dataset.sym); });
+  }
+  let mkRows = [];
+  async function mkShow() {
+    if (!MK.built) mkShell();
+    try { await allCoins(); mkRender(); } catch { $('#mkBody').innerHTML = '<tr><td colspan="6" class="hm-wait">Couldn’t load coins. Check your internet connection.</td></tr>'; }
+  }
+  function mkRender() {
+    if (!ALL) return;
+    let list = ALL.filter((r) => !MK.q || r.s.toLowerCase().includes(MK.q) || r.name.toLowerCase().includes(MK.q)).map((r) => ({ ...r, ...live(r), vol: r.vol }));
+    if (MK.sort === 'up') list.sort((a, b) => b.ch - a.ch); else if (MK.sort === 'dn') list.sort((a, b) => a.ch - b.ch); else if (MK.sort === 'az') list.sort((a, b) => a.s.localeCompare(b.s)); else list.sort((a, b) => b.vol - a.vol);
+    mkRows = list.slice(0, MK.n);
+    $('#mkBody').innerHTML = mkRows.length ? mkRows.map((r, i) => `<tr data-sym="${esc(r.s)}" tabindex="0">
+      <td class="hm-n">${i + 1}</td><td><span class="hm-coin"><b>${esc(r.s)}</b><span>${esc(r.name)}</span></span></td>
+      <td class="num"><span class="hm-px" data-mkp="${esc(r.s)}">${px(r.p)}</span></td><td class="num ${r.ch >= 0 ? 'up' : 'dn'}" data-mkc="${esc(r.s)}">${pct(r.ch)}</td>
+      <td class="num hm-vol">${big(r.vol)}</td>
+      <td class="hm-go"><span class="hm-acts"><button type="button" class="hm-btn" data-open="${esc(r.s)}">Trade</button><button type="button" class="hm-btn ghost" data-practice="${esc(r.s)}">Practice</button></span></td></tr>`).join('')
+      : `<tr><td colspan="6" class="hm-wait">No coin matches “${esc(MK.q)}”.</td></tr>`;
+    $('#mkMore').innerHTML = list.length > MK.n ? `<button type="button" class="ap-btn ghost">Show more (${list.length - MK.n} more)</button>` : `<span>${list.length} coins</span>`;
+    if (MK.unwatch) MK.unwatch();
+    MK.unwatch = window.TDStream ? TDStream.watch(mkRows.map((r) => r.s + '-USD')) : null;
+  }
+  document.addEventListener('td:tab', (e) => { if (e.detail !== 'tab-markets' && MK.unwatch) { MK.unwatch(); MK.unwatch = null; } });
+
+  /* ---------- Live ticks: repaint just the numbers that changed ---------- */
+  let tapeDue = false;
+  if (window.TDStream) TDStream.on((id, t) => {
+    const s = id.replace(/-USD$/, '');
+    if (root.dataset.tab === 'tab-home' && HM.list) { const r = HM.list.find((x) => x.s === s); if (r) homeRow(r, true); }
+    if (root.dataset.tab === 'tab-markets') {
+      const pe = mk.querySelector(`[data-mkp="${s}"]`), ce = mk.querySelector(`[data-mkc="${s}"]`);
+      if (pe) { const old = pe.textContent, now = px(t.price); if (old !== now) { pe.textContent = now; pe.classList.remove('fl-up', 'fl-dn'); void pe.offsetWidth; pe.classList.add(parseFloat(old.replace(/[$,]/g, '')) < t.price ? 'fl-up' : 'fl-dn'); } }
+      if (ce && t.open24 > 0) { const ch = (t.price / t.open24 - 1) * 100; ce.textContent = pct(ch); ce.className = 'num ' + (ch >= 0 ? 'up' : 'dn'); }
+    }
+    if (tapeEl && TAPE.some(([x]) => x === s) && !tapeDue) { tapeDue = true; setTimeout(() => { tapeDue = false; paintTape(tapeEl); }, 400); }
+  });
+
   fromHash();
 
   /* ---------- Installable app ---------- */
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   let ask = null;
   const inst = $('#hmInstall');
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; inst.hidden = false; });
-  inst.addEventListener('click', async () => { if (!ask) return; ask.prompt(); await ask.userChoice.catch(() => {}); ask = null; inst.hidden = true; });
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; if (inst) inst.hidden = false; });
+  if (inst) inst.addEventListener('click', async () => { if (!ask) return; ask.prompt(); await ask.userChoice.catch(() => {}); ask = null; inst.hidden = true; });
 })();
