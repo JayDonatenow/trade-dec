@@ -271,6 +271,7 @@
   /* ---------- Log out: clear this device's copy so the next person starts fresh ---------- */
   async function logout() {
     try { await sb.auth.signOut(); } catch {}
+    try { if (window.TDLive) await window.TDLive.forgetAll(); } catch {}
     for (const k of LOCAL_KEYS) { try { localStorage.removeItem(k); } catch {} }
     location.reload();
   }
@@ -283,7 +284,7 @@
       if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') { A.session = session; return; }
       if (now !== was) {
         // a different person is now signed in (or nobody): start the page again so Practice and School load the right progress
-        if (!now) for (const k of LOCAL_KEYS) { try { localStorage.removeItem(k); } catch {} }
+        if (!now) { for (const k of LOCAL_KEYS) { try { localStorage.removeItem(k); } catch {} } try { if (window.TDLive) window.TDLive.forgetAll(); } catch {} }
         setTimeout(() => location.reload(), 300);
       }
     });
