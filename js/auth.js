@@ -94,6 +94,7 @@
         <div class="ac-who"><b>${esc(n)}</b><span>${esc(A.user.email || '')}</span></div>
         <button type="button" role="menuitem" data-ac="profile">Name and goal</button>
         <button type="button" role="menuitem" data-ac="logout">Log out</button>
+        <button type="button" role="menuitem" class="danger" data-ac="delete">Delete account</button>
       </div>`;
     setSync(syncState);
   }
@@ -114,6 +115,7 @@
     if (a === 'login' || a === 'signup') openAuth(a);
     if (a === 'profile') openProfile();
     if (a === 'logout') logout();
+    if (a === 'delete') deleteAccount();
   });
   document.addEventListener('click', (e) => { if (menuOpen && !e.composedPath().includes(slot)) { menuOpen = false; renderBar(); } });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuOpen) { menuOpen = false; renderBar(); } });
@@ -133,10 +135,11 @@
       ? `<label class="ac-f"><span>New password</span><input name="password" type="password" autocomplete="new-password" minlength="8" required></label>`
       : `${mode === 'signup' ? '<label class="ac-f"><span>Your name</span><input name="name" type="text" autocomplete="given-name" maxlength="40" required></label>' : ''}
          <label class="ac-f"><span>Email</span><input name="email" type="email" autocomplete="email" required></label>
-         ${mode === 'reset' ? '' : `<label class="ac-f"><span>Password</span><input name="password" type="password" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" minlength="${mode === 'signup' ? 8 : 1}" required></label>`}`;
+         ${mode === 'reset' ? '' : `<label class="ac-f"><span>Password</span><input name="password" type="password" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" minlength="${mode === 'signup' ? 8 : 1}" required></label>`}
+         ${mode === 'signup' ? '<label class="ac-agree"><input type="checkbox" name="agree" required><span>I’m 18 or older and I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>, and I’ve read the <a href="risk.html" target="_blank" rel="noopener">risk notice</a>.</span></label>' : ''}`;
     const go = { login: 'Log in', signup: 'Create account', reset: 'Send reset link', newpw: 'Save new password' }[mode];
     const foot = mode === 'login' ? `<button type="button" class="ac-link" data-x="reset">Forgot password?</button><p>New here? <button type="button" class="ac-link" data-x="signup">Create an account</button></p>`
-      : mode === 'signup' ? `<p>Already have an account? <button type="button" class="ac-link" data-x="login">Log in</button></p><p class="ac-fine">Practice only: Trade Desk never places real orders. Your account just saves your progress.</p>`
+      : mode === 'signup' ? `<p>Already have an account? <button type="button" class="ac-link" data-x="login">Log in</button></p><p class="ac-fine">Free. Your account saves your practice and lessons. Real trading is optional and only happens on your own Coinbase account after you press Confirm.</p>`
       : mode === 'reset' ? `<p><button type="button" class="ac-link" data-x="login">Back to log in</button></p>` : '';
     dlg.innerHTML = `<form class="ac-box" novalidate>
       <button type="button" class="ac-x" data-x="close" aria-label="Close">×</button>
@@ -174,6 +177,7 @@
     e.preventDefault();
     const f = e.target, go = f.querySelector('.ac-go');
     const v = (n) => (f.elements[n] ? f.elements[n].value.trim() : '');
+    if (mode === 'signup' && f.elements.agree && !f.elements.agree.checked) { msg('Tick the box to agree to the Terms and Privacy Policy first.'); return; }
     if (!f.checkValidity()) { msg(mode === 'signup' && v('password').length < 8 ? 'Pick a password with at least 8 characters.' : 'Fill in every box first.'); return; }
     go.disabled = true; msg('');
     try {
@@ -211,7 +215,7 @@
       <label class="ac-f"><span>Practice goal (dollars)</span><input name="goal" type="text" inputmode="decimal" value="${esc(p.goal || 1000)}" required></label>
       <p class="ac-msg" role="alert" hidden></p>
       <button type="submit" class="ac-go">Save</button>
-      <div class="ac-foot"><button type="button" class="ac-link danger" data-del>Delete my saved data</button></div>
+      <div class="ac-foot"><button type="button" class="ac-link danger" data-del>Delete my account</button></div>
     </form>`;
     if (!dlg.open) dlg.showModal();
     const f = dlg.querySelector('form');
@@ -222,14 +226,29 @@
       if (!(goal > 0 && goal < 1e9)) return msg('Set a goal above $0, like 1000.');
       try { await saveProfile({ display_name: name, goal }); msg('Saved.', true); setTimeout(() => dlg.close(), 700); } catch (err) { msg(plain(err)); }
     }, { capture: true });
-    f.querySelector('[data-del]').addEventListener('click', async () => {
-      if (!confirm('Delete your saved practice account, lessons, name and goal from Trade Desk? This can’t be undone. You’ll be logged out.')) return;
-      try {
+    f.querySelector('[data-del]').addEventListener('click', () => deleteAccount());
+  }
+
+  /* ---------- Delete account: the login and everything saved with it ---------- */
+  async function deleteAccount() {
+    if (!A.user) return;
+    const typed = prompt('Delete your Trade Desk account?\n\nThis removes your login, name, goal, practice account, lesson progress and alerts. It can’t be undone. Your Coinbase account isn’t touched (you can delete your API key on Coinbase).\n\nType DELETE to confirm.');
+    if (typed == null) return;
+    if (typed.trim().toUpperCase() !== 'DELETE') { alert('Nothing was deleted. Type DELETE to confirm.'); return; }
+    try {
+      const { data } = await sb.auth.getSession();
+      const tok = data && data.session && data.session.access_token;
+      const r = await fetch(C.supabaseUrl.replace(/\/$/, '') + '/functions/v1/alerts', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.supabaseAnonKey, Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: 'delete_account' }) }).catch(() => null);
+      const j = r ? await r.json().catch(() => ({})) : {};
+      if (!r || !r.ok || !j.ok) {
+        // the account service isn't reachable: still remove everything saved, and say the login remains
+        await sb.from('alerts').delete().eq('user_id', A.user.id).then(() => {}, () => {});
         await sb.from('user_docs').delete().eq('user_id', A.user.id);
         await sb.from('profiles').delete().eq('id', A.user.id);
-        await logout();
-      } catch (err) { msg(plain(err)); }
-    });
+        alert('Your saved data was deleted, but your login couldn’t be removed right now. Try Delete account again later, or contact us from the Privacy page.');
+      } else alert('Your account was deleted.');
+      await logout();
+    } catch (err) { alert(plain(err)); }
   }
 
   /* ---------- Home: your desk at a glance ---------- */

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Connect your Coinbase: step by step · Trade Desk</title>
+<meta name="description" content="How to make a trade-only Coinbase API key for Trade Desk, with pictures.">
+<meta name="theme-color" content="#0a0d12">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="css/doc.css">
+</head>
+<body>
+<header class="dc-top"><a class="dc-brand" href="./"><img src="img/icon.svg" alt="">Trade Desk</a><a class="dc-back" href="./">← Back to Trade Desk</a></header>
+<main>
+<h1>Connect your Coinbase: step by step</h1>
+
+<p class="dc-lede"><b>About 3 minutes.</b> You’ll make a key on Coinbase that lets Trade Desk <b>look at</b> your account and <b>place orders you confirm</b>. It can never move money out. You can delete it on Coinbase at any time. The pictures below are simplified sketches; Coinbase’s screens may look a little different.</p>
+
+<section class="kg-step"><span class="kg-n">1</span><div>
+<h2>Open Coinbase’s API key page</h2>
+<p>Go to <a href="https://portal.cdp.coinbase.com/api-keys/secret" target="_blank" rel="noopener noreferrer">portal.cdp.coinbase.com → API keys</a> and sign in with your normal Coinbase login. If it asks you to create a project first, name it anything (like “Trade Desk”).</p>
+<div class="kg-fig" aria-hidden="true"><div class="row"><span><span class="lbl">Secret API keys</span><br>No keys yet</span><span class="btn">Create API key</span></div></div>
+<p class="kg-cap">Click <b>Create API key</b>.</p>
+</div></section>
+
+<section class="kg-step"><span class="kg-n">2</span><div>
+<h2>Name it and choose the portfolio</h2>
+<p>Give the key a nickname like <b>Trade Desk</b>. If there’s a portfolio choice, pick the one you trade with (usually <b>Primary</b> / Default).</p>
+<div class="kg-fig" aria-hidden="true"><div class="row"><span class="lbl">API key nickname</span><span>Trade Desk</span></div><div class="row"><span class="lbl">Portfolio</span><span>Primary</span></div></div>
+</div></section>
+
+<section class="kg-step"><span class="kg-n">3</span><div>
+<h2>Turn on View and Trade. Leave Transfer off.</h2>
+<p>Under <b>API restrictions</b> (or permissions), switch on <b>View</b> and <b>Trade</b>. Leave <b>Transfer</b> off. Trade Desk refuses keys that can transfer money.</p>
+<div class="kg-fig" aria-hidden="true"><div class="row"><span>View</span><span class="on">ON</span></div><div class="row"><span>Trade</span><span class="on">ON</span></div><div class="row"><span>Transfer</span><span class="off">OFF</span></div></div>
+</div></section>
+
+<section class="kg-step"><span class="kg-n">4</span><div>
+<h2>Advanced settings: ECDSA, and no IP allowlist</h2>
+<p>Open <b>Advanced settings</b>. Set the signature algorithm to <b>ECDSA</b>. Leave the <b>IP allowlist</b> empty, so the key works from any network. (Trade Desk sends your signed requests through its relay, whose address can change, so an allowlist would block it.)</p>
+<div class="kg-fig" aria-hidden="true"><div class="row"><span class="lbl">Signature algorithm</span><span>ECDSA</span></div><div class="row"><span class="lbl">IP allowlist</span><span>Empty (any IP)</span></div></div>
+</div></section>
+
+<section class="kg-step"><span class="kg-n">5</span><div>
+<h2>Create, then copy both parts</h2>
+<p>Click <b>Create</b> and confirm with your 2-step code if asked. Coinbase shows two things: the <b>API key name</b> (or ID) and the <b>Private key</b>. Copy both. <b>The private key is only shown once</b>; you can also download the key file and paste the whole file into Trade Desk.</p>
+<div class="kg-fig" aria-hidden="true"><div class="row" style="display:block"><span class="lbl">API key name</span><br><span class="mono">organizations/1a2b…/apiKeys/9f8e…</span></div><div class="row" style="display:block"><span class="lbl">Private key</span><br><span class="mono">-----BEGIN EC PRIVATE KEY-----<br>MHcCAQEE…<br>-----END EC PRIVATE KEY-----</span></div></div>
+<p class="kg-cap">Never paste your private key anywhere except the Trade Desk connect box. Don’t send it in chats or emails.</p>
+</div></section>
+
+<section class="kg-step"><span class="kg-n">6</span><div>
+<h2>Paste into Trade Desk and press “Test my key”</h2>
+<p>Log in to <a href="./">Trade Desk</a>, paste both parts into the boxes on Home, and press <b>Test my key</b>. You’ll see a check for each part. When they’re all green, press <b>Connect Coinbase</b>.</p>
+<div class="kg-fig" aria-hidden="true"><div class="row"><span>✓ Key looks right</span></div><div class="row"><span>✓ Coinbase accepts the key</span></div><div class="row"><span>✓ Can see your account (View)</span></div><div class="row"><span>✓ Can place orders (Trade)</span></div><div class="row"><span>✓ Can’t move money out (Transfer off)</span></div></div>
+</div></section>
+
+<h2>If a check fails</h2>
+<div class="dc-wrap"><table>
+<thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>Key doesn’t look right</td><td>Copy the key name and private key again. Include the BEGIN and END lines. Pasting the whole downloaded file also works.</td></tr>
+<tr><td>Coinbase didn’t accept this key</td><td>Check the key wasn’t deleted, that it uses ECDSA, and that the IP allowlist is empty. If unsure, make a new key.</td></tr>
+<tr><td>Can transfer money out</td><td>Delete that key on Coinbase and make a new one with only View and Trade on.</td></tr>
+<tr><td>Trade is off</td><td>You can watch your account but not place orders. Make a new key with Trade on.</td></tr>
+</tbody></table></div>
+
+<h2>Where does my key go?</h2>
+<p>When you press Connect, your private key is locked inside your browser: it can sign requests but can’t be read back, and it’s never sent to Trade Desk. Each request is signed in your browser and passed to Coinbase through Trade Desk’s relay, which doesn’t store anything. Press <b>Disconnect</b> to remove it from your browser, and delete the key on Coinbase if you stop using Trade Desk. More in our <a href="privacy.html">Privacy Policy</a>.</p>
+<nav class="dc-foot" aria-label="More"><a href="terms.html">Terms of Service</a><a href="privacy.html">Privacy Policy</a><a href="risk.html">Risk notice</a><a href="setup.html">Coinbase key guide</a><a href="./">Trade Desk</a></nav>
+</main>
+<script src="js/config.js"></script>
+<script>
+  // Contact line: the support email from js/config.js, or the project's GitHub page until one is set.
+  (function () {
+    var e = (window.TD_CONFIG || {}).supportEmail || '';
+    var html = e ? '<a href="mailto:' + e + '">' + e + '</a>' : '<a href="https://github.com/JayDonatenow/trade-dec/issues" rel="noopener">our GitHub page</a>';
+    document.querySelectorAll('[data-contact]').forEach(function (el) { el.innerHTML = html; });
+  })();
+</script>
+</body>
+</html>

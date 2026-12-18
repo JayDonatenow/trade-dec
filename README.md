@@ -20,7 +20,9 @@ Live prices come straight from Coinbase's free public market data (`api.exchange
 | `index.html` | The page: sidebar, search bar, Home, Trade, Markets, Practice and School |
 | `js/stream.js` | Live prices tick by tick from Coinbase's public WebSocket feed |
 | `js/chart.js` | Candle chart with volume, crosshair, zoom and labelled price lines |
-| `js/live.js` | Real trading on your own Coinbase: portfolio, up/down per trade, Trade tab, order form, fill alerts |
+| `js/live.js` | Real trading on your own Coinbase: portfolio, up/down per trade, Trade tab, order form, drag-to-move lines, fill alerts, key check |
+| `js/alerts.js` | Price and profit alerts, and turning notifications on for a device |
+| `terms.html`, `privacy.html`, `risk.html`, `setup.html`, `css/doc.css` | Terms of Service, Privacy Policy, Risk notice, and the step-by-step Coinbase key guide |
 | `js/runtime.js` | Live price engine. Answers every price question from Coinbase public data |
 | `js/practice.js` | Practice Desk (paper trading) |
 | `js/school.js` | Trading School |
@@ -29,6 +31,10 @@ Live prices come straight from Coinbase's free public market data (`api.exchange
 | `js/config.js` | Supabase settings (accounts stay off until these are filled in) |
 | `js/vendor/supabase.js` | Supabase's browser library (MIT license) |
 | `supabase/schema.sql` | The database tables and privacy rules, to run once in Supabase |
+| `supabase/alerts.sql` | Alerts tables and the once-a-minute check, to run once in Supabase |
+| `supabase/functions/coinbase/` | The relay that passes your browser's signed requests to Coinbase |
+| `supabase/functions/alerts/` | Checks alerts every minute and sends notifications; also deletes accounts |
+| `SETUP.md` | Owner's checklist: alerts, your own domain, real email, Coinbase partner application |
 | `css/*.css` | The Trade Desk look (`css/app.css` is loaded last and sets the final theme and layout) |
 | `manifest.webmanifest`, `sw.js`, `img/` | Lets people install it as an app and open it offline |
 
