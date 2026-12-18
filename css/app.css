@@ -454,3 +454,18 @@ html, body { margin: 0; background: #0a0d12 !important; }
   .tr .hm-me-k b { font-size: 16px; }
 }
 @media (max-width: 400px) { .tr .ap-search input::placeholder { color: transparent; } }
+
+/* ---------- Live "what you have" box on the Sell side ---------- */
+.tr .lv-sbox { margin: 2px 0 4px; border: 1px solid var(--color-border-line); border-radius: 12px; background: var(--color-bg); overflow: hidden; }
+.tr .lv-sbox-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--color-border-line); }
+.tr .lv-sbox-hd span { color: var(--color-fg-muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.tr .lv-sbox-hd b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.tr .lv-sbox dl { margin: 0; }
+.tr .lv-sbox dl div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 14px; }
+.tr .lv-sbox dl div + div { border-top: 1px dashed var(--color-border-line); }
+.tr .lv-sbox dt { color: var(--color-fg-muted); font-size: 13px; }
+.tr .lv-sbox dd { margin: 0; font-weight: 600; font-size: 13.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.tr .lv-sbox dd em { font-style: normal; font-weight: 400; color: var(--color-fg-muted); font-size: 12px; }
+.tr .lv-sbox-note { margin: 0; padding: 10px 14px; font-size: 12.5px; line-height: 1.45; color: var(--color-fg-muted); border-top: 1px solid var(--color-border-line); }
+.tr .lv-sbox-note .ac-link { margin-left: 4px; }
+.tr .lv-sbox .lv-unlock { display: block; width: calc(100% - 28px); margin: 0 14px 12px; }

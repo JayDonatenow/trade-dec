@@ -1,6 +1,6 @@
 /* Keeps the app's own files on the device so it opens fast and works offline.
    Live prices always come fresh from Coinbase and are never stored here. */
-const CACHE = 'trade-desk-v4';
+const CACHE = 'trade-desk-v5';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/tokens.css', 'css/base-from-desk.css', 'css/practice.css', 'css/school.css', 'css/theme.css', 'css/upush.css', 'css/site.css', 'css/app.css', 'js/config.js', 'js/vendor/supabase.js', 'js/runtime.js', 'js/stream.js', 'js/chart.js', 'js/auth.js', 'js/live.js', 'js/practice.js', 'js/school.js', 'js/shell.js', 'img/icon.svg', 'img/icon-192.png', 'img/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
