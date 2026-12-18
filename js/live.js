@@ -57,7 +57,7 @@
 
   const S = {
     uid: null, key: null, perms: null, accounts: [], prices: {}, products: {}, orders: [], fills: [], hist: [], histAt: 0, histErr: '',
-    book: {}, fillPL: {}, memo: {}, spark: {}, sparkAt: 0, fee: null, err: '', loaded: false, side: 'BUY', sellAll: false, view: 'loading',
+    book: {}, fillPL: {}, memo: {}, spark: {}, sparkAt: 0, fee: null, err: '', loaded: false, side: 'BUY', sellAll: false, unlock: false, view: 'loading',
     coin: (read_('td-coin') || 'BTC').replace(/[^A-Z0-9]/g, '') || 'BTC', tf: GRAN[read_('td-tf')] ? read_('td-tf') : '1h', names: {}, info: {},
   };
 
@@ -802,7 +802,7 @@
     const changed = c !== S.coin || !candleAt;
     S.coin = c; store_('td-coin', c);
     if (changed) {
-      S.sellAll = false;
+      S.sellAll = false; S.unlock = false;
       const f = form(); if (f) f.elements.amt.value = '';
       if (unwatchCoin) unwatchCoin();
       unwatchCoin = window.TDStream ? TDStream.watch([c + '-USD']) : null;
@@ -876,6 +876,7 @@
       <label class="ac-f"><span id="lvAmtL">Amount in dollars</span><input name="amt" inputmode="decimal" placeholder="10.00"></label>
       <div class="lv-pcts" role="group" aria-label="Quick amounts">${[25, 50, 75, 100].map((p) => `<button type="button" data-lv="pct" data-p="${p}">${p === 100 ? 'Max' : p + '%'}</button>`).join('')}</div>
       <p class="lv-avail" id="lvAvail"></p>
+      <div class="lv-sbox" id="lvSellBox" hidden aria-live="off"></div>
       <div class="lv-two" data-show="bracket">
         <label class="ac-f"><span>Sell when up $</span><input name="up" inputmode="decimal" placeholder="10"></label>
         <label class="ac-f"><span>Sell when down $</span><input name="dn" inputmode="decimal" placeholder="10"></label>
@@ -937,14 +938,51 @@
       const b = bracketPlan();
       brk.textContent = b.err || `Sells ${qty(b.base)} ${c} (worth ${usd(b.value, 2)} now) when the price reaches ${usd(b.target)} (up about ${usd(b.upD, 2)}) or falls to ${usd(b.stop)} (down about ${usd(b.dnD, 2)}). Before fees.`;
     }
+    if (type.value !== 'market' && S.unlock) { S.unlock = false; S.sellAll = false; }
+    // selling all: keep the dollar box at today's value as the price moves
+    const amtIn = f.elements.amt;
+    if (S.side === 'SELL' && (S.sellAll || S.unlock) && h && isFinite(bid) && document.activeElement !== amtIn) amtIn.value = (sellBase(c, bid) * bid).toFixed(2);
+    paintSellBox(c, h, bid, type.value);
     const go = $('#lvGo');
-    if (go && !go.disabled) go.textContent = `Preview ${S.side === 'BUY' ? 'buy' : 'sell'} ${c}`;
+    if (go && !go.disabled) go.textContent = S.unlock ? `Preview: cancel order and sell all ${c}` : `Preview ${S.side === 'BUY' ? 'buy' : 'sell'} ${c}`;
     if (full) { const e = $('#lvTkErr'); if (e) e.hidden = true; }
+  }
+
+  const lockedOrders = (c) => S.orders.filter((o) => o.side === 'SELL' && String(o.product_id).split('-')[0] === c);
+  // the live "what you have / what you'd get" box under the amount, on the Sell side
+  function paintSellBox(c, h, bid, type) {
+    const box = $('#lvSellBox'); if (!box) return;
+    const show = S.side === 'SELL' && !!h && type !== 'bracket';
+    box.hidden = !show;
+    if (!show) return;
+    const all = h.avail + h.hold, p = position(h), fr = feeRate();
+    const px = type === 'limit' ? num(form().elements.limit.value) : bid;
+    const base = sellBase(c, px);
+    const get = base * px * (1 - fr);
+    const kn = Math.min(base, p.known), res = isFinite(p.avg) && kn > 0 ? kn * px * (1 - fr) - p.avg * kn : NaN;
+    const locked = lockedOrders(c);
+    const lk = locked[0] ? describe(locked[0]) : null;
+    let html = `<div class="lv-sbox-hd"><span>Your ${esc(c)}</span><b>${usd(all * bid, 2)}</b></div>
+      <dl>
+        <div><dt>You hold</dt><dd>${qty(all)} ${esc(c)}${h.hold > 0 ? ` <em>(${qty(h.hold)} in orders)</em>` : ''}</dd></div>
+        <div><dt>If you sold it all now</dt><dd class="${tone(p.pl)}">${isFinite(p.pl) ? `${signed(p.pl, 2)} · ${pctS(p.plPct)}` : 'cost unknown'}</dd></div>
+        ${base > 0 && isFinite(px) ? `<div><dt>Selling</dt><dd>${qty(base)} ${esc(c)}</dd></div>
+        <div><dt>You’d get about</dt><dd>${usd(get, 2)} <em>after fee</em></dd></div>
+        <div><dt>Result vs. what you paid</dt><dd class="${tone(res)}"><b>${signed(res, 2)}</b></dd></div>` : ''}
+      </dl>`;
+    if (S.unlock) {
+      html += `<p class="lv-sbox-note">Selling all ${qty(all)} ${esc(c)}: your ${lk ? esc(lk.type.toLowerCase()) + ' order' : 'open order'} is cancelled first, then it sells at market. You’ll see both steps before anything happens. <button type="button" class="ac-link" data-lv="unlock-off">Keep my order</button></p>`;
+    } else if (h.hold > 0 && locked.length && type === 'market') {
+      html += `<p class="lv-sbox-note">${h.avail > 1e-9 ? `${qty(h.hold)} ${esc(c)} is` : `All your ${esc(c)} is`} held by your open ${lk ? esc(lk.type.toLowerCase()) : ''} order${lk ? ` (${esc(lk.price)})` : ''}, so Coinbase can’t sell ${h.avail > 1e-9 ? 'that part' : 'it'} until the order is cancelled.</p>
+        <button type="button" class="ap-btn ghost lv-unlock" data-lv="unlock">Cancel that order and sell all</button>`;
+    }
+    if (box.innerHTML !== html) box.innerHTML = html;
   }
 
   function sellBase(c, px) {
     const h = holding(c);
     if (!h) return 0;
+    if (S.unlock) return h.avail + h.hold;
     if (S.sellAll) return h.avail;
     const amt = num(form().elements.amt.value);
     return isFinite(amt) && px > 0 ? Math.min(amt / px, h.avail) : 0;
@@ -987,7 +1025,14 @@
       else { base = step(amt / limit, bInc); cfg.limit_limit_gtc = { base_size: base, limit_price: step(limit, pInc, 'near'), post_only: false }; }
     } else {
       const h = holding(c);
-      if (!h || !(h.avail > 0)) throw new Error(`You don’t have any ${c} available to sell.`);
+      if (S.unlock && type === 'market') {
+        const locked = lockedOrders(c);
+        if (!h || !locked.length) { S.unlock = false; throw new Error('That order is no longer open. Check your orders and try again.'); }
+        base = step(h.avail + h.hold, bInc);
+        cfg.market_market_ioc = { base_size: base };
+        return { product_id: pid, side, order_configuration: cfg, coin: c, quote, type, px: p, bInc, unlock: { ids: locked.map((o) => o.order_id), what: locked.map((o) => { const d = describe(o); return `${d.type.toLowerCase()} order (${d.price})`; }).join(', ') } };
+      }
+      if (!h || !(h.avail > 0)) throw new Error(h && h.hold > 0 ? `All your ${c} is held by an open order. Press “Cancel that order and sell all”, or cancel the order first.` : `You don’t have any ${c} available to sell.`);
       if (type === 'bracket') {
         const b = bracketPlan();
         if (b.err) throw new Error(b.err);
@@ -1026,12 +1071,15 @@
 
   function showPreview(o, pv) {
     const k = Object.keys(o.order_configuration)[0], c = o.order_configuration[k];
-    const errs = (pv.errs || []).map(plainReason).filter(Boolean);
+    // when the coins are still held by the order we're about to cancel, Coinbase's preview says "not enough": expected here
+    const errs = (pv.errs || []).filter((e) => !(o.unlock && /INSUFFICIENT/.test(e))).map(plainReason).filter(Boolean);
     const warn = (pv.warning || []).filter((w) => w && w !== 'UNKNOWN').map((w) => ({ BIG_ORDER: 'This is a large order compared to normal trading in this coin.', SMALL_ORDER: 'This is a very small order.' }[w] || plainReason(w)));
-    const fee = num(pv.commission_total), total = num(pv.order_total), qs = num(pv.quote_size), bs = num(pv.base_size);
     const estPx = num(pv.est_average_filled_price) || (o.side === 'BUY' ? o.px.ask : o.px.bid);
+    let fee = num(pv.commission_total), total = num(pv.order_total), qs = num(pv.quote_size), bs = num(pv.base_size);
+    if (o.unlock) { bs = num(c.base_size); if (!(qs > 0)) qs = bs * estPx; if (!(fee >= 0)) fee = qs * feeRate(); }
     const kind = { market: 'Market (right now)', limit: 'Limit', bracket: 'Target + stop' }[o.type];
     const rows = [['Order', `${o.side === 'BUY' ? 'Buy' : 'Sell'} ${o.coin} · ${kind}`]];
+    if (o.unlock) rows.push(['Step 1', `Cancels your ${o.unlock.what}`], ['Step 2', `Sells all ${qty(num(c.base_size))} ${o.coin} at market right away`]);
     if (o.type === 'bracket') {
       const base = num(c.base_size), tgt = num(c.limit_price), stp = num(c.stop_trigger_price), now = base * (o.px.bid || 0);
       rows.push(['Selling', `${qty(base)} ${o.coin}`], ['Worth now', usd(now, 2)],
@@ -1059,26 +1107,53 @@
       <p class="ac-sub">This is a real order on your Coinbase account. Estimates come from Coinbase; the final price can differ a little.</p>
       <dl class="lv-pv">${rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
       ${warn.length ? `<p class="lv-note">${warn.map(esc).join(' ')}</p>` : ''}
+      ${o.unlock ? `<p class="lv-note">Your automatic sell points for ${esc(o.coin)} go away when the order is cancelled. If the sale then fails, your ${esc(o.coin)} stays in your account without them.</p>` : ''}
       ${errs.length ? `<p class="ac-msg">${errs.map(esc).join(' ')}</p>` : ''}
       <p class="ac-msg" id="lvPvErr" hidden></p>
-      <div class="lv-pv-btns"><button class="ac-btn ghost" value="no">Cancel</button><button type="button" class="ac-go ${o.side === 'SELL' ? 'sell' : ''}" id="lvConfirm" ${errs.length ? 'disabled' : ''}>Confirm ${o.side === 'BUY' ? 'buy' : 'sell'}</button></div>
+      <div class="lv-pv-btns"><button class="ac-btn ghost" value="no">Cancel</button><button type="button" class="ac-go ${o.side === 'SELL' ? 'sell' : ''}" id="lvConfirm" ${errs.length ? 'disabled' : ''}>${o.unlock ? 'Confirm: cancel and sell' : `Confirm ${o.side === 'BUY' ? 'buy' : 'sell'}`}</button></div>
     </form>`;
     dlg.showModal();
     dlg.querySelector('#lvConfirm').addEventListener('click', async (ev) => {
       const b = ev.currentTarget, er = dlg.querySelector('#lvPvErr');
       b.disabled = true; b.textContent = 'Placing…'; er.hidden = true;
+      let cancelled = false;
       try {
         const body = { client_order_id: crypto.randomUUID(), product_id: o.product_id, side: o.side, order_configuration: o.order_configuration };
-        if (pv.preview_id) body.preview_id = pv.preview_id;
+        if (o.unlock) {
+          b.textContent = 'Cancelling your order…';
+          const cr = await cb('POST', '/orders/batch_cancel', { body: { order_ids: o.unlock.ids } });
+          const bad = (cr.results || []).find((x) => x.success === false);
+          if (bad) throw new Error('Coinbase couldn’t cancel your order, so nothing was sold. ' + (plainReason(bad.failure_reason) || ''));
+          cancelled = true;
+          b.textContent = 'Selling…';
+          // the coins come back to "available" a moment after the cancel
+          const want = num(o.order_configuration.market_market_ioc.base_size);
+          let avail = 0;
+          for (let i = 0; i < 10; i++) {
+            await new Promise((r) => setTimeout(r, i ? 700 : 300));
+            await loadAccounts();
+            const hh = holding(o.coin); avail = hh ? hh.avail : 0;
+            if (avail >= want * 0.999) break;
+          }
+          const size = step(Math.min(want, avail), o.bInc);
+          if (!(num(size) > 0)) throw new Error('Coinbase hasn’t released the coins yet.');
+          body.order_configuration = { market_market_ioc: { base_size: size } };
+        } else if (pv.preview_id) body.preview_id = pv.preview_id;
         const r = await cb('POST', '/orders', { body });
         if (!r.success) throw new Error(coinbaseMessage(r));
         dlg.close();
         toast(`Order placed: ${o.side === 'BUY' ? 'buy' : 'sell'} ${o.coin}.`);
         const f = form(); if (f) f.elements.amt.value = '';
-        S.sellAll = false; S.histAt = 0;
+        S.sellAll = false; S.unlock = false; S.histAt = 0;
         setTimeout(() => refresh(true), 800);
         setTimeout(() => refresh(true), 4000);
       } catch (e) {
+        if (cancelled) {
+          er.textContent = `Your order was cancelled, but the sale didn’t go through: ${e.message} Your ${o.coin} is still in your account, now without automatic sell points.`;
+          er.hidden = false; b.disabled = true; b.textContent = 'Not sold';
+          S.unlock = false; S.sellAll = false; refresh(true);
+          return;
+        }
         er.textContent = e.message; er.hidden = false; b.disabled = false; b.textContent = 'Try again';
       }
     });
@@ -1147,7 +1222,7 @@
   /* ---------- Clicks and typing ---------- */
   const ours = (el) => homeEl.contains(el) || tradeEl.contains(el) || invite.contains(el);
   root.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-lv],[data-side],[data-tf]');
+    const b = e.target.closest('[data-lv],button[data-side],[data-tf]');
     if (!b || !ours(b)) return;
     if (b.dataset.tf) {
       S.tf = b.dataset.tf; store_('td-tf', S.tf);
@@ -1156,7 +1231,7 @@
       loadCandles();
       return;
     }
-    if (b.dataset.side) { S.side = b.dataset.side; S.sellAll = false; syncTicket(); return; }
+    if (b.dataset.side) { S.side = b.dataset.side; S.sellAll = false; S.unlock = false; syncTicket(); return; }
     const f = form();
     switch (b.dataset.lv) {
       case 'login': { const lb = [...document.querySelectorAll('.ac-slot button')].find((x) => /log in/i.test(x.textContent)); if (lb) lb.click(); break; }
@@ -1165,6 +1240,13 @@
       case 'disconnect': disconnect(); break;
       case 'cancel': cancelOrder(b.dataset.id, b); break;
       case 'buy': case 'sell': open(b.dataset.c, b.dataset.lv.toUpperCase()); break;
+      case 'unlock': {
+        if (!f) break;
+        S.side = 'SELL'; S.unlock = true; S.sellAll = true; f.elements.type.value = 'market';
+        syncTicket();
+        break;
+      }
+      case 'unlock-off': { if (f) f.elements.amt.value = ''; S.unlock = false; S.sellAll = false; syncTicket(); break; }
       case 'pct': {
         if (!f) break;
         const p = +b.dataset.p / 100, c = coinOf();
@@ -1180,7 +1262,7 @@
   });
   root.addEventListener('input', (e) => {
     if (!ours(e.target)) return;
-    if (e.target.name === 'amt') S.sellAll = false;
+    if (e.target.name === 'amt') { S.sellAll = false; S.unlock = false; }
     if (e.target.closest('#lvTk')) syncTicket();
   });
   const coinIn = $('#tdCoin');
