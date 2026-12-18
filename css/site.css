@@ -1,0 +1,77 @@
+/* Trade Desk web: page frame and the Home tab. Builds on the desk's own tokens. */
+.tr { max-width: 1440px; margin: 0 auto; padding: 0 var(--cds-pad-md) 48px; min-height: 100vh; position: relative; }
+.tr .tr-bar { position: sticky; top: 0; }
+.tr .tr-bar-brand { color: var(--color-fg); text-decoration: none; }
+.tr .tr-bar-brand .tr-mark { width: 34px; height: 34px; }
+.tr .tr-tabs { margin-left: auto; }
+.tr #cpB, .tr .pd a.school { display: none !important; }
+@media (max-width: 640px) { .tr .tr-bar-brand { display: inline-flex; } .tr .tr-tabs { display: none; } }
+
+/* ---------- Hero ---------- */
+.hm-hero { padding: clamp(28px, 6vw, 72px) 0 8px; max-width: 880px; }
+.hm-eyebrow { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 18px; padding: 6px 12px; border-radius: 999px; font: 600 12px/1 var(--up-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--color-fg-muted); background: rgba(14, 20, 33, .7); box-shadow: inset 0 0 0 1px var(--color-border-line); }
+.hm-title { margin: 0; font-family: var(--up-head); font-weight: 700; font-size: clamp(2.1rem, 5.6vw, 4rem); line-height: 1.02; letter-spacing: -.035em; text-wrap: balance; }
+.hm-title span { background: var(--up-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hm-lede { margin: 20px 0 0; max-width: 62ch; font-size: clamp(15px, 1.6vw, 17.5px); line-height: 1.6; color: var(--color-fg-muted); text-wrap: pretty; }
+.hm-ctas { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+.hm-cta { min-height: 46px; padding: 0 22px; border: 0; border-radius: 12px; font: 650 15px var(--font-anthropic-sans); color: #fff; cursor: pointer; background: linear-gradient(135deg, #7d6bff, #4f8bff 60%, #2cd8f2); box-shadow: 0 10px 30px -12px rgba(125, 107, 255, .9), inset 0 1px 0 rgba(255, 255, 255, .25); transition: transform .15s, filter .15s; }
+.hm-cta:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.hm-cta.ghost { background: rgba(14, 20, 33, .8); box-shadow: inset 0 0 0 1px var(--tr-line-2); }
+.hm-cta.ghost:hover { box-shadow: inset 0 0 0 1px rgba(125, 107, 255, .55); }
+.hm-cta:focus-visible, .hm-btn:focus-visible, .hm-table tr:focus-visible { outline: 2px solid var(--tr-teal); outline-offset: 2px; }
+.hm-points { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 36px 0 0; padding: 0; list-style: none; }
+.hm-points li { display: flex; flex-direction: column; gap: 2px; }
+.hm-points b { font: 700 22px var(--up-head); letter-spacing: -.02em; }
+.hm-points span { font-size: 13px; color: var(--color-fg-muted); }
+
+/* ---------- Markets card ---------- */
+.hm-card { position: relative; padding: 22px 0 6px; border-radius: var(--tr-r); background: var(--tr-glass), var(--color-panel); box-shadow: var(--tr-lift); }
+.hm-card-hd { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 24px; padding: 0 22px 14px; }
+.hm-card h2 { margin: 0; font: 700 19px var(--up-head); letter-spacing: -.02em; }
+.hm-sub { margin: 4px 0 0; max-width: 70ch; font-size: 13px; color: var(--color-fg-muted); }
+.hm-upd { display: inline-flex; align-items: center; gap: 2px; font: 500 12px var(--up-mono); color: var(--color-fg-muted); white-space: nowrap; }
+.hm-scroll { overflow-x: auto; }
+.hm-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.hm-table th { padding: 8px 14px; font: 600 11px var(--up-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--tr-dim); text-align: left; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+.hm-table td { padding: 10px 14px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; vertical-align: middle; }
+.hm-table tbody tr { cursor: pointer; transition: background-color .15s; }
+.hm-table tbody tr:hover { background: rgba(125, 107, 255, .06); }
+.hm-table tbody tr:last-child td { border-bottom: 0; }
+.hm-table .num { text-align: right; font-family: var(--up-mono); font-variant-numeric: tabular-nums; }
+.hm-table th:first-child, .hm-table td:first-child { padding-left: 22px; }
+.hm-table th:last-child, .hm-table td:last-child { padding-right: 22px; }
+.hm-n { width: 28px; color: var(--tr-dim); font: 500 12px var(--up-mono); }
+.hm-coin { display: flex; flex-direction: column; line-height: 1.25; }
+.hm-coin b { font: 700 15px var(--up-head); letter-spacing: -.01em; }
+.hm-coin span { font-size: 12.5px; color: var(--color-fg-muted); max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
+.hm-px { color: var(--color-fg); font-weight: 600; border-radius: 6px; }
+.hm-table td.up { color: var(--color-ok); } .hm-table td.dn { color: var(--color-bad); }
+.hm-sp { width: 136px; }
+.hm-cs { display: block; width: 120px; height: 32px; overflow: visible; }
+.hm-cs line { stroke-width: 1; } .hm-cs .u { stroke: var(--color-ok); fill: var(--color-ok); } .hm-cs .d { stroke: var(--color-bad); fill: var(--color-bad); }
+.hm-vol { color: var(--color-fg-muted); }
+.hm-go { width: 1%; text-align: right; }
+.hm-btn { min-height: 32px; padding: 0 14px; border: 0; border-radius: 9px; font: 600 13px var(--font-anthropic-sans); color: #fff; background: rgba(125, 107, 255, .16); box-shadow: inset 0 0 0 1px rgba(125, 107, 255, .45); cursor: pointer; }
+.hm-btn:hover { background: rgba(125, 107, 255, .28); }
+.hm-wait { padding: 28px 22px !important; color: var(--color-fg-muted); text-align: center; }
+.hm-px.fl-up { animation: tp-up 1s ease-out; } .hm-px.fl-dn { animation: tp-dn 1s ease-out; }
+@media (max-width: 760px) {
+  .hm-vol, .hm-n, .hm-sp { display: none; }
+  .hm-table td, .hm-table th { padding-left: 10px; padding-right: 10px; }
+  .hm-card-hd { padding: 0 16px 12px; }
+}
+
+/* ---------- How it works ---------- */
+.hm-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; }
+.hm-steps article { padding: 22px; border-radius: var(--tr-r); background: var(--tr-glass), var(--color-panel); box-shadow: var(--tr-lift); }
+.hm-steps span { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; font: 700 14px var(--up-head); color: #fff; background: var(--up-grad); }
+.hm-steps h3 { margin: 14px 0 6px; font: 700 17px var(--up-head); letter-spacing: -.015em; }
+.hm-steps p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--color-fg-muted); }
+
+/* ---------- Footer ---------- */
+.hm-foot { padding: 8px 2px 0; border-top: 1px solid var(--color-border-line); }
+.hm-foot p { margin: 12px 0 0; max-width: 90ch; font-size: 12.5px; line-height: 1.6; color: var(--tr-dim); }
+.hm-foot b { color: var(--color-fg-muted); }
+
+/* Stocks and ETFs aren't in the free public feed yet: show crypto only. */
+.tr .pd .am-t [data-amt="eq"] { display: none; }

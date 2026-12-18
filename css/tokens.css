@@ -1,0 +1,16 @@
+/* Design tokens the desk's styles expect (inside Claude these came from the viewer). */
+:root {
+  --cds-gap-xs: 4px; --cds-gap-sm: 8px; --cds-gap-md: 12px; --cds-gap-lg: 16px; --cds-gap-xl: 24px;
+  --cds-pad-sm: 8px; --cds-pad-md: 16px; --cds-pad-lg: 20px;
+  --cds-radius: 8px;
+  --cds-font-size-caption: 12px; --cds-font-size-body: 14px; --cds-font-size-heading: 16px;
+  --cds-font-weight-medium: 500;
+  --cds-ease-out: cubic-bezier(.2, .8, .2, 1); --cds-dur-slow: 320ms;
+  --cds-text-secondary: #8b95aa; --cds-border: rgba(132, 152, 196, .2);
+  --cds-surface-popover: #0e1421; --cds-shadow-popover: 0 12px 32px rgba(0, 0, 0, .55);
+  --cds-chart-grid: rgba(132, 152, 196, .08); --cds-chart-axis: #3a4350; --cds-chart-reference: #6b7585; --cds-chart-muted: #4a5361;
+  --font-anthropic-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+html { -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; min-height: 100%; background: #04060b; }
+body { font-family: var(--font-anthropic-sans); font-size: 14px; line-height: 1.5; color: #eef2fb; }
