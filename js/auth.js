@@ -15,7 +15,7 @@
   const LOCAL_KEYS = ['td-practice', 'td-school'];
   const here = () => location.origin + location.pathname;
 
-  const A = { client: null, session: null, user: null, profile: null, ready: null };
+  const A = { client: null, session: null, user: null, profile: null, ready: null, nameOf: () => 'there' };
   window.TDAuth = A;
   if (!on) { root.dataset.auth = 'off'; return; }
 
@@ -76,7 +76,7 @@
     A.profile = data || { ...A.profile, ...ch };
     renderAll();
   }
-  const nameOf = () => (A.profile && A.profile.display_name) || (A.user && A.user.email ? A.user.email.split('@')[0] : 'there');
+  const nameOf = A.nameOf = () => (A.profile && A.profile.display_name) || (A.user && A.user.email ? A.user.email.split('@')[0] : 'there');
 
   /* ---------- Top bar: Log in / Sign up, or your account menu ---------- */
   const slot = document.createElement('div');
@@ -237,8 +237,7 @@
   card.className = 'hm-me';
   card.setAttribute('aria-label', 'Your desk');
   card.hidden = true;
-  const home = $('#tab-home');
-  home.insertBefore(card, home.firstElementChild);
+  ($('#hmMine') || $('#tab-home')).appendChild(card);
   function practiceValue() {
     const t = ($('#aVal') || {}).textContent || '';
     const n = parseFloat(t.replace(/[^0-9.\-]/g, ''));
@@ -252,16 +251,14 @@
     if (!A.user) return;
     const val = practiceValue(), goal = Number((A.profile && A.profile.goal) || 1000);
     const pct = isFinite(val) ? Math.max(0, Math.min(100, (val / goal) * 100)) : 0;
-    const h = new Date().getHours(), hi = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-    card.innerHTML = `<div class="hm-me-hi"><p class="hm-eyebrow"><span class="tr-live" aria-hidden="true"></span>Your desk</p><h1 class="hm-me-t">${hi}, ${esc(nameOf())}.</h1></div>
-      <div class="hm-me-grid">
+    card.innerHTML = `<div class="hm-me-row">
         <div class="hm-me-k"><span>Practice account</span><b>${isFinite(val) ? money(val) : '—'}</b></div>
-        <div class="hm-me-k"><span>Goal</span><b>${money(goal)}</b><button type="button" class="ac-link" data-ac2="goal">Change</button></div>
+        <div class="hm-me-k hm-me-goal"><span>Practice goal · ${money(goal)} <button type="button" class="ac-link" data-ac2="goal">Change</button></span>
+          <div class="hm-me-bar" role="img" aria-label="${pct.toFixed(0)}% of your goal"><i style="width:${pct.toFixed(2)}%"></i></div>
+          <em>${isFinite(val) ? `${pct.toFixed(1)}% of the way` : 'Open Practice to load your account'}</em></div>
         <div class="hm-me-k"><span>Lessons done</span><b>${lessonsDone()} of 19</b></div>
-      </div>
-      <div class="hm-me-bar" role="img" aria-label="${pct.toFixed(0)}% of your goal"><i style="width:${pct.toFixed(2)}%"></i></div>
-      <p class="hm-me-sub">${isFinite(val) ? `${pct.toFixed(1)}% of the way to ${money(goal)}` : 'Open Practice to load your account.'}</p>
-      <div class="hm-ctas"><button type="button" class="hm-cta" data-goto="tab-practice">Open Practice</button><button type="button" class="hm-cta ghost" data-goto="tab-school">Continue lessons</button></div>`;
+        <div class="hm-me-acts"><button type="button" class="ap-btn" data-goto="tab-practice">Practice</button><button type="button" class="ap-btn ghost" data-goto="tab-school">Lessons</button></div>
+      </div>`;
   }
   card.addEventListener('click', (e) => { if (e.target.closest('[data-ac2=goal]')) openProfile(); });
   setInterval(() => { if (A.user && root.dataset.tab === 'tab-home' && !document.hidden) renderCard(); }, 3000);

@@ -2,11 +2,13 @@
 
 Learn to trade with real prices and fake money.
 
-- **Home**: the 12 most traded coins on Coinbase right now, with live prices and candle charts.
+- **Home**: once you connect your own Coinbase, your portfolio comes first: total value, what your open trades are up or down if sold now (after the estimated fee), what your closed trades made, and a card for each coin you hold. Below that, the 12 most traded coins with live prices.
+- **Trade**: a live candle chart of any coin (1 minute to 1 day candles) with your buy price, target and stop drawn on it, your position in that coin, and the order form.
+- **Markets**: every coin Coinbase trades in US dollars, live, with filter and sort.
 - **Practice**: $100 of practice money. You can place market, limit and stop orders with real fees included, set automatic sell points, use Replay mode and search every Coinbase coin.
 - **School**: 19 short lessons in plain English, each with a hands-on demo and a quick check.
 
-It's free and never places real orders. Anyone can use it without signing up, and their progress is saved in that browser. People who create a free account get their practice money, lessons and goal on every device.
+Practice is free and never places real orders. Anyone can use it without signing up, and their progress is saved in that browser. People who create a free account get their practice money, lessons and goal on every device.
 
 ## How it works
 
@@ -15,16 +17,19 @@ Live prices come straight from Coinbase's free public market data (`api.exchange
 
 | File | What it does |
 | --- | --- |
-| `index.html` | The page: top bar, Home, Practice and School |
+| `index.html` | The page: sidebar, search bar, Home, Trade, Markets, Practice and School |
+| `js/stream.js` | Live prices tick by tick from Coinbase's public WebSocket feed |
+| `js/chart.js` | Candle chart with volume, crosshair, zoom and labelled price lines |
+| `js/live.js` | Real trading on your own Coinbase: portfolio, up/down per trade, Trade tab, order form, fill alerts |
 | `js/runtime.js` | Live price engine. Answers every price question from Coinbase public data |
 | `js/practice.js` | Practice Desk (paper trading) |
 | `js/school.js` | Trading School |
-| `js/shell.js` | Tabs, price tape, Home markets list, phone tab bar |
+| `js/shell.js` | Navigation, coin search, price tape, Home markets list, Markets tab |
 | `js/auth.js` | Accounts: sign up, log in, password reset, syncing, name and goal |
 | `js/config.js` | Supabase settings (accounts stay off until these are filled in) |
 | `js/vendor/supabase.js` | Supabase's browser library (MIT license) |
 | `supabase/schema.sql` | The database tables and privacy rules, to run once in Supabase |
-| `css/*.css` | The Trade Desk look |
+| `css/*.css` | The Trade Desk look (`css/app.css` is loaded last and sets the final theme and layout) |
 | `manifest.webmanifest`, `sw.js`, `img/` | Lets people install it as an app and open it offline |
 
 ## Run it on your computer
@@ -65,8 +70,16 @@ Practice only: nothing here is financial advice. Prices come from Coinbase's pub
 ## Real trading (your own Coinbase account)
 
 Logged-in users can connect their own Coinbase account on Home and trade it: balances, holdings, open
-orders with Cancel, recent fills, and an order form (market, limit, and "target + stop" sells) where
-every order is previewed with Coinbase's fee estimate and only placed on **Confirm**.
+orders with Cancel, recent fills, and an order form on the Trade tab (market, limit, and "target + stop"
+sells) where every order is previewed with Coinbase's fee estimate and only placed on **Confirm**.
+
+Up / down numbers: each coin's cost is the average cost of its buys in the Coinbase fill history (USD and
+USDC pairs, fees included). "If you sold now" takes off the account's taker fee from Coinbase's fee tier.
+Closed-trade results come from sales in that history. Coins bought outside the history are marked as
+"cost unknown" instead of guessed.
+
+Fill alerts: with **Turn on alerts**, a filled order plays a short sound and shows a browser notification
+while Trade Desk is open (in any tab). A target or stop fill is named as such.
 
 How it stays safe:
 - Each person makes their own Coinbase API key with **View + Trade** only. Keys that can **Transfer**

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Trade Desk · Learn to trade with live prices and practice money</title>
+<title>Trade Desk · Trade crypto in plain English</title>
 <meta name="description" content="Practice trading crypto with $100 of fake money at live Coinbase prices, and learn the basics in plain English. Free, no sign-up.">
-<meta name="theme-color" content="#04060b">
+<meta name="theme-color" content="#0a0d12">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.exchange.coinbase.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Inter+Tight:wght@500..700&family=JetBrains+Mono:wght@400..600&family=Space+Grotesk:wght@500..700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400..600&display=swap">
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/base-from-desk.css">
 <link rel="stylesheet" href="css/practice.css">
@@ -23,20 +23,39 @@
 <link rel="stylesheet" href="css/theme.css">
 <link rel="stylesheet" href="css/upush.css">
 <link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <div class="tr" data-tab="tab-home">
-  <nav class="tr-bar" aria-label="Trade Desk">
-    <a class="tr-bar-brand" href="./" data-goto="tab-home"><svg class="tr-mark" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#151a23"/><rect x=".75" y=".75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#2c3442" stroke-width="1.5"/><line x1="34.14" y1="22.74" x2="35.49" y2="16.90" stroke="rgb(77, 140, 255)" stroke-width="4" stroke-linecap="round"/><line x1="37.49" y1="24.24" x2="42.57" y2="17.06" stroke="rgb(74, 145, 247)" stroke-width="4" stroke-linecap="round"/><line x1="40.02" y1="26.90" x2="45.16" y2="23.63" stroke="rgb(71, 150, 239)" stroke-width="4" stroke-linecap="round"/><line x1="41.35" y1="30.32" x2="49.62" y2="28.83" stroke="rgb(68, 155, 232)" stroke-width="4" stroke-linecap="round"/><line x1="41.29" y1="33.99" x2="52.24" y2="36.33" stroke="rgb(64, 160, 224)" stroke-width="4" stroke-linecap="round"/><line x1="39.84" y1="37.36" x2="46.86" y2="42.15" stroke="rgb(61, 165, 216)" stroke-width="4" stroke-linecap="round"/><line x1="37.23" y1="39.93" x2="43.17" y2="48.95" stroke="rgb(58, 170, 208)" stroke-width="4" stroke-linecap="round"/><line x1="33.83" y1="41.32" x2="36.46" y2="54.67" stroke="rgb(55, 175, 200)" stroke-width="4" stroke-linecap="round"/><line x1="30.17" y1="41.32" x2="28.06" y2="52.02" stroke="rgb(52, 179, 193)" stroke-width="4" stroke-linecap="round"/><line x1="26.77" y1="39.93" x2="19.50" y2="50.95" stroke="rgb(49, 184, 185)" stroke-width="4" stroke-linecap="round"/><line x1="24.16" y1="37.36" x2="10.94" y2="46.38" stroke="rgb(46, 189, 177)" stroke-width="4" stroke-linecap="round"/><line x1="22.71" y1="33.99" x2="9.70" y2="36.77" stroke="rgb(43, 194, 169)" stroke-width="4" stroke-linecap="round"/><line x1="22.65" y1="30.32" x2="7.30" y2="27.56" stroke="rgb(39, 199, 161)" stroke-width="4" stroke-linecap="round"/><line x1="23.98" y1="26.90" x2="8.46" y2="17.02" stroke="rgb(36, 204, 154)" stroke-width="4" stroke-linecap="round"/><line x1="26.51" y1="24.24" x2="17.45" y2="11.42" stroke="rgb(33, 209, 146)" stroke-width="4" stroke-linecap="round"/><line x1="29.86" y1="22.74" x2="25.81" y2="5.20" stroke="rgb(30, 214, 138)" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="32" r="4.2" fill="#fff"/></svg><span>Trade Desk</span></a>
-    <div class="tr-tabs">
-      <a href="#tab-home" data-tab="tab-home" class="on" aria-current="page">Home</a>
-      <a href="#tab-practice" data-tab="tab-practice">Practice</a>
-      <a href="#tab-school" data-tab="tab-school">School</a>
+  <aside class="ap-side" aria-label="Trade Desk">
+    <a class="tr-bar-brand ap-brand" href="./" data-goto="tab-home"><svg class="tr-mark" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#151a23"/><rect x=".75" y=".75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#2c3442" stroke-width="1.5"/><line x1="34.14" y1="22.74" x2="35.49" y2="16.90" stroke="rgb(77, 140, 255)" stroke-width="4" stroke-linecap="round"/><line x1="37.49" y1="24.24" x2="42.57" y2="17.06" stroke="rgb(74, 145, 247)" stroke-width="4" stroke-linecap="round"/><line x1="40.02" y1="26.90" x2="45.16" y2="23.63" stroke="rgb(71, 150, 239)" stroke-width="4" stroke-linecap="round"/><line x1="41.35" y1="30.32" x2="49.62" y2="28.83" stroke="rgb(68, 155, 232)" stroke-width="4" stroke-linecap="round"/><line x1="41.29" y1="33.99" x2="52.24" y2="36.33" stroke="rgb(64, 160, 224)" stroke-width="4" stroke-linecap="round"/><line x1="39.84" y1="37.36" x2="46.86" y2="42.15" stroke="rgb(61, 165, 216)" stroke-width="4" stroke-linecap="round"/><line x1="37.23" y1="39.93" x2="43.17" y2="48.95" stroke="rgb(58, 170, 208)" stroke-width="4" stroke-linecap="round"/><line x1="33.83" y1="41.32" x2="36.46" y2="54.67" stroke="rgb(55, 175, 200)" stroke-width="4" stroke-linecap="round"/><line x1="30.17" y1="41.32" x2="28.06" y2="52.02" stroke="rgb(52, 179, 193)" stroke-width="4" stroke-linecap="round"/><line x1="26.77" y1="39.93" x2="19.50" y2="50.95" stroke="rgb(49, 184, 185)" stroke-width="4" stroke-linecap="round"/><line x1="24.16" y1="37.36" x2="10.94" y2="46.38" stroke="rgb(46, 189, 177)" stroke-width="4" stroke-linecap="round"/><line x1="22.71" y1="33.99" x2="9.70" y2="36.77" stroke="rgb(43, 194, 169)" stroke-width="4" stroke-linecap="round"/><line x1="22.65" y1="30.32" x2="7.30" y2="27.56" stroke="rgb(39, 199, 161)" stroke-width="4" stroke-linecap="round"/><line x1="23.98" y1="26.90" x2="8.46" y2="17.02" stroke="rgb(36, 204, 154)" stroke-width="4" stroke-linecap="round"/><line x1="26.51" y1="24.24" x2="17.45" y2="11.42" stroke="rgb(33, 209, 146)" stroke-width="4" stroke-linecap="round"/><line x1="29.86" y1="22.74" x2="25.81" y2="5.20" stroke="rgb(30, 214, 138)" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="32" r="4.2" fill="#fff"/></svg><span>Trade Desk</span></a>
+    <nav class="tr-tabs ap-nav" aria-label="Sections">
+        <a href="#tab-home" data-tab="tab-home" class="on" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/></svg><span>Home</span></a>
+        <a href="#tab-trade" data-tab="tab-trade"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v4M6 15v6M18 3v6M18 17v4"/><rect x="3.5" y="7" width="5" height="8" rx="1"/><rect x="15.5" y="9" width="5" height="8" rx="1"/></svg><span>Trade</span></a>
+        <a href="#tab-markets" data-tab="tab-markets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/><path d="M16 8h4v4"/></svg><span>Markets</span></a>
+        <a href="#tab-practice" data-tab="tab-practice"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg><span>Practice</span></a>
+        <a href="#tab-school" data-tab="tab-school"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/></svg><span>School</span></a>
+    </nav>
+    <div class="ap-side-foot">
+      <p class="ap-feed"><span class="tr-live" aria-hidden="true"></span><span id="apFeed">Connecting to live prices…</span></p>
+      <p>Crypto markets are open 24/7.</p>
     </div>
-  </nav>
-  <div class="tr-tape" data-draw="tape" role="region" aria-label="Live market prices"></div>
+  </aside>
+  <div class="ap-main">
+    <header class="tr-bar" aria-label="Top bar">
+      <a class="tr-bar-brand ap-brand-sm" href="./" data-goto="tab-home" aria-label="Trade Desk home"><svg class="tr-mark" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#151a23"/><rect x=".75" y=".75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#2c3442" stroke-width="1.5"/><line x1="34.14" y1="22.74" x2="35.49" y2="16.90" stroke="rgb(77, 140, 255)" stroke-width="4" stroke-linecap="round"/><line x1="37.49" y1="24.24" x2="42.57" y2="17.06" stroke="rgb(74, 145, 247)" stroke-width="4" stroke-linecap="round"/><line x1="40.02" y1="26.90" x2="45.16" y2="23.63" stroke="rgb(71, 150, 239)" stroke-width="4" stroke-linecap="round"/><line x1="41.35" y1="30.32" x2="49.62" y2="28.83" stroke="rgb(68, 155, 232)" stroke-width="4" stroke-linecap="round"/><line x1="41.29" y1="33.99" x2="52.24" y2="36.33" stroke="rgb(64, 160, 224)" stroke-width="4" stroke-linecap="round"/><line x1="39.84" y1="37.36" x2="46.86" y2="42.15" stroke="rgb(61, 165, 216)" stroke-width="4" stroke-linecap="round"/><line x1="37.23" y1="39.93" x2="43.17" y2="48.95" stroke="rgb(58, 170, 208)" stroke-width="4" stroke-linecap="round"/><line x1="33.83" y1="41.32" x2="36.46" y2="54.67" stroke="rgb(55, 175, 200)" stroke-width="4" stroke-linecap="round"/><line x1="30.17" y1="41.32" x2="28.06" y2="52.02" stroke="rgb(52, 179, 193)" stroke-width="4" stroke-linecap="round"/><line x1="26.77" y1="39.93" x2="19.50" y2="50.95" stroke="rgb(49, 184, 185)" stroke-width="4" stroke-linecap="round"/><line x1="24.16" y1="37.36" x2="10.94" y2="46.38" stroke="rgb(46, 189, 177)" stroke-width="4" stroke-linecap="round"/><line x1="22.71" y1="33.99" x2="9.70" y2="36.77" stroke="rgb(43, 194, 169)" stroke-width="4" stroke-linecap="round"/><line x1="22.65" y1="30.32" x2="7.30" y2="27.56" stroke="rgb(39, 199, 161)" stroke-width="4" stroke-linecap="round"/><line x1="23.98" y1="26.90" x2="8.46" y2="17.02" stroke="rgb(36, 204, 154)" stroke-width="4" stroke-linecap="round"/><line x1="26.51" y1="24.24" x2="17.45" y2="11.42" stroke="rgb(33, 209, 146)" stroke-width="4" stroke-linecap="round"/><line x1="29.86" y1="22.74" x2="25.81" y2="5.20" stroke="rgb(30, 214, 138)" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="32" r="4.2" fill="#fff"/></svg><span>Trade Desk</span></a>
+      <div class="ap-search" role="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="gSearch" type="search" placeholder="Search coins, like BTC or Solana" autocomplete="off" spellcheck="false" aria-label="Search coins" aria-controls="gResults" aria-expanded="false">
+        <kbd>/</kbd>
+        <div class="ap-results" id="gResults" role="listbox" hidden></div>
+      </div>
+    </header>
+    <div class="tr-tape" data-draw="tape" role="region" aria-label="Live market prices"></div>
 
   <div class="tr-panel" id="tab-home" role="tabpanel" aria-label="Home">
+    <div id="lvHome"></div>
+    <div id="hmMine"></div>
     <header class="hm-hero">
       <p class="hm-eyebrow"><span class="tr-live" aria-hidden="true"></span>Free · No sign-up · Live prices</p>
       <h1 class="hm-title">Learn to trade with <span>real prices</span> and fake money.</h1>
@@ -55,8 +74,8 @@
 
     <section class="hm-card" aria-labelledby="hmMkT">
       <div class="hm-card-hd">
-        <div><h2 id="hmMkT">Most traded right now</h2><p class="hm-sub">The 12 coins with the most dollars traded on Coinbase in the last 24 hours. Candles show the last day, one per hour. Tap a coin to practice it.</p></div>
-        <span class="hm-upd"><span class="tr-live" aria-hidden="true"></span><span id="hmUpdated">Live</span></span>
+        <div><h2 id="hmMkT">Most traded right now</h2><p class="hm-sub">The 12 coins with the most dollars traded on Coinbase in the last 24 hours. Candles show the last day, one per hour. Tap a coin to see its chart.</p></div>
+        <div class="hm-card-r"><span class="hm-upd"><span class="tr-live" aria-hidden="true"></span><span id="hmUpdated">Live</span></span><button type="button" class="ap-link" data-goto="tab-markets">All markets →</button></div>
       </div>
       <div class="hm-scroll">
         <table class="hm-table">
@@ -66,7 +85,7 @@
       </div>
     </section>
 
-    <section class="hm-steps" aria-label="How it works">
+    <section class="hm-steps hm-out" aria-label="How it works">
       <article><span>1</span><h3>Pick a coin</h3><p>Live prices, a real order book and candle charts, the same way a real trading screen shows them.</p></article>
       <article><span>2</span><h3>Place a practice trade</h3><p>Market, limit or stop orders with real fees included, plus automatic sell points if it goes up or down.</p></article>
       <article><span>3</span><h3>Learn from it</h3><p>Your result in plain dollars, and short lessons in School that explain what just happened.</p></article>
@@ -78,6 +97,14 @@
     </footer>
   </div>
 
+    <div class="tr-panel" id="tab-trade" role="tabpanel" aria-label="Trade" hidden>
+    <div id="lvTrade"></div>
+  </div>
+
+  <div class="tr-panel" id="tab-markets" role="tabpanel" aria-label="Markets" hidden>
+    <div id="mkApp"></div>
+  </div>
+
   <div class="tr-panel" id="tab-practice" role="tabpanel" aria-label="Practice" hidden>
     <div class="pd" data-draw="practice-app"></div>
   </div>
@@ -86,15 +113,20 @@
     <div class="sc" data-draw="school-app"></div>
   </div>
 
+  </div>
   <nav class="up-dock" aria-label="Sections">
-    <button type="button" data-go="tab-home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span>Home</span></button>
-    <button type="button" data-go="tab-practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16"/><rect x="4.5" y="8" width="5" height="7" rx="1"/><rect x="14.5" y="6" width="5" height="8" rx="1"/></svg><span>Practice</span></button>
+    <button type="button" data-go="tab-home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/></svg><span>Home</span></button>
+    <button type="button" data-go="tab-trade"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v4M6 15v6M18 3v6M18 17v4"/><rect x="3.5" y="7" width="5" height="8" rx="1"/><rect x="15.5" y="9" width="5" height="8" rx="1"/></svg><span>Trade</span></button>
+    <button type="button" data-go="tab-markets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/><path d="M16 8h4v4"/></svg><span>Markets</span></button>
+    <button type="button" data-go="tab-practice"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg><span>Practice</span></button>
     <button type="button" data-go="tab-school"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/></svg><span>School</span></button>
   </nav>
 </div>
 <script src="js/config.js"></script>
 <script src="js/vendor/supabase.js"></script>
 <script src="js/runtime.js"></script>
+<script src="js/stream.js"></script>
+<script src="js/chart.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/live.js"></script>
 <script src="js/practice.js"></script>
