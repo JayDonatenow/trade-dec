@@ -61,3 +61,27 @@ Privacy: the row level security rules in `schema.sql` mean each person can only 
 ## Notes
 
 Practice only: nothing here is financial advice. Prices come from Coinbase's public market data. Trade Desk is an independent project and isn't made by or affiliated with Coinbase.
+
+## Real trading (your own Coinbase account)
+
+Logged-in users can connect their own Coinbase account on Home and trade it: balances, holdings, open
+orders with Cancel, recent fills, and an order form (market, limit, and "target + stop" sells) where
+every order is previewed with Coinbase's fee estimate and only placed on **Confirm**.
+
+How it stays safe:
+- Each person makes their own Coinbase API key with **View + Trade** only. Keys that can **Transfer**
+  are refused, so nothing here can withdraw or send money.
+- The private key is imported as a locked browser key (Web Crypto, non-extractable) and kept in
+  IndexedDB on that device only. It is never sent anywhere and is removed on Disconnect or Log out.
+- The browser signs each request with a 2-minute token valid for one address. The relay only
+  forwards it, only for the calls on its allow list, and only for logged-in Trade Desk users.
+
+Turn it on (once):
+1. Supabase → **Edge Functions** → **Deploy a new function** → **Via editor**. Name it `coinbase`,
+   paste all of `supabase/functions/coinbase/index.ts`, and click **Deploy**.
+2. Open the function's **Details**/settings and turn **off** "Verify JWT" (the function checks the
+   login itself).
+3. If the site moves to a new address, add it to `SITE_ORIGINS` at the top of that file and deploy again.
+
+Later: Coinbase's "Sign in with Coinbase" (OAuth) is for approved partners. Once approved, only the
+connect step changes.
