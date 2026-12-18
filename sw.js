@@ -1,12 +1,12 @@
 /* Keeps the app's own files on the device so it opens fast and works offline.
    Live prices always come fresh from Coinbase and are never stored here. */
-const CACHE = 'trade-desk-v1';
-const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/tokens.css', 'css/base-from-desk.css', 'css/practice.css', 'css/school.css', 'css/theme.css', 'css/upush.css', 'css/site.css', 'js/runtime.js', 'js/practice.js', 'js/school.js', 'js/shell.js', 'img/icon.svg', 'img/icon-192.png', 'img/icon-512.png'];
+const CACHE = 'trade-desk-v2';
+const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/tokens.css', 'css/base-from-desk.css', 'css/practice.css', 'css/school.css', 'css/theme.css', 'css/upush.css', 'css/site.css', 'js/config.js', 'js/vendor/supabase.js', 'js/runtime.js', 'js/auth.js', 'js/practice.js', 'js/school.js', 'js/shell.js', 'img/icon.svg', 'img/icon-192.png', 'img/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return; // prices and fonts go straight to the network
+  if (e.request.method !== 'GET' || u.origin !== location.origin) return; // prices, fonts and account data go straight to the network
   // network first, so a new version shows at once; the stored copy is the fallback when offline
   e.respondWith(fetch(e.request).then((r) => { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return r; }).catch(() => caches.match(e.request).then((r) => r || caches.match('index.html'))));
 });

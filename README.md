@@ -6,7 +6,7 @@ Learn to trade with real prices and fake money.
 - **Practice**: $100 of practice money. You can place market, limit and stop orders with real fees included, set automatic sell points, use Replay mode and search every Coinbase coin.
 - **School**: 19 short lessons in plain English, each with a hands-on demo and a quick check.
 
-It's free, there's no sign-up, and it never places real orders. Your practice account and lesson progress are saved in your own browser.
+It's free and never places real orders. Anyone can use it without signing up, and their progress is saved in that browser. People who create a free account get their practice money, lessons and goal on every device.
 
 ## How it works
 
@@ -20,6 +20,10 @@ Live prices come straight from Coinbase's free public market data (`api.exchange
 | `js/practice.js` | Practice Desk (paper trading) |
 | `js/school.js` | Trading School |
 | `js/shell.js` | Tabs, price tape, Home markets list, phone tab bar |
+| `js/auth.js` | Accounts: sign up, log in, password reset, syncing, name and goal |
+| `js/config.js` | Supabase settings (accounts stay off until these are filled in) |
+| `js/vendor/supabase.js` | Supabase's browser library (MIT license) |
+| `supabase/schema.sql` | The database tables and privacy rules, to run once in Supabase |
 | `css/*.css` | The Trade Desk look |
 | `manifest.webmanifest`, `sw.js`, `img/` | Lets people install it as an app and open it offline |
 
@@ -39,6 +43,20 @@ Then open http://localhost:8000.
 2. On GitHub, open the repository and go to **Settings → Pages**.
 3. Under **Build and deployment**, set **Source** to **Deploy from a branch**. Choose the `main` branch and the `/ (root)` folder, then click **Save**.
 4. After about a minute, your site is live at `https://jaydonatenow.github.io/trade-dec/`.
+
+## Turn on accounts (Supabase, free)
+
+1. Create a free account at https://supabase.com, then click **New project**. Choose any name and a strong database password, then wait about a minute.
+2. Go to **SQL Editor → New query**. Paste everything from `supabase/schema.sql` and click **Run**.
+3. Go to **Authentication → URL Configuration**:
+   - Set **Site URL** to `https://jaydonatenow.github.io/trade-dec/`.
+   - Add the same address under **Redirect URLs**.
+4. Go to **Project Settings → API** and copy two things into `js/config.js`:
+   - the **Project URL**
+   - the **anon / publishable** key. This key is meant to be public. Never use the `service_role` / secret key.
+5. Optional: to turn on Google sign-in, set it up under **Authentication → Providers → Google**, then set `google: true` in `js/config.js`.
+
+Privacy: the row level security rules in `schema.sql` mean each person can only read and change their own rows. When someone logs out, their progress is cleared from that device.
 
 ## Notes
 
