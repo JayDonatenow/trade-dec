@@ -613,6 +613,7 @@
         <div><dt>You paid</dt><dd>${usd(p.cost, 2)}</dd></div>
         <div><dt>Worth now</dt><dd data-f="worth"></dd></div>
       </dl>
+      ${p.known > 0 ? `<div class="lv-fee-strip"><span class="lv-fee-tag">Fees</span><span data-f="fees"></span></div>` : ''}
       ${br ? `<div class="lv-rng" aria-label="Where the price is between your stop and your target">
           <div class="lv-rng-bar"><i data-f="rng"></i></div>
           <div class="lv-rng-lb"><span class="dn">Stop ${usd(br.stop)}<b>${signed(br.atS, 2)}</b></span><span class="up">Target ${usd(br.target)}<b>${signed(br.atT, 2)}</b></span></div>
@@ -633,6 +634,7 @@
     set('pl', isFinite(p.pl) ? signed(p.pl, 2) : '—', tone(p.pl));
     set('plp', isFinite(p.plPct) ? pctS(p.plPct) : 'cost unknown', tone(p.pl));
     set('worth', usd(p.worth, 2));
+    if (p.known > 0 && isFinite(p.bid)) { const sf = p.known * p.bid * p.fr; set('fees', `${usd(p.buyFee, 2)} paid · about ${usd(sf, 2)} to sell · ${usd(p.buyFee + sf, 2)} total`); }
     el.dataset.tone = tone(p.pl);
     const mo = f('more');
     if (mo) { const h = moreHTML(p); if (mo.dataset.h !== h) { mo.dataset.h = h; mo.innerHTML = h; } }
@@ -747,8 +749,8 @@
         </div>
       </div>
       <div class="td-px"><b id="tdPx">—</b><span id="tdCh"></span></div>
-      <span class="td-acts"><button type="button" class="ap-btn ghost sm td-alert" data-al="new" title="Get a notification when the price or your result reaches a level"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>Set alert</button>
-      <button type="button" class="ap-btn ghost sm td-alert td-dip" data-lv="dip" title="Place a buy that waits for the price to drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6 6 4-4 8 8"/><path d="M21 10v6h-6"/></svg>Wait for a dip</button></span>
+      <span class="td-acts"><button type="button" class="td-act td-act-alert" data-al="new" title="Get a notification when the price or your result reaches a level"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg><span class="td-act-t">Set alert<small>Notify me at a price</small></span></button>
+      <button type="button" class="td-act td-act-dip td-dip" data-lv="dip" title="Place a buy that waits for the price to drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6 6 4-4 8 8"/><path d="M21 10v6h-6"/></svg><span class="td-act-t">Wait for a dip<small>Auto-buy lower</small></span></button></span>
       <dl class="td-stats">
         <div><dt>24h high</dt><dd id="tdHi">—</dd></div>
         <div><dt>24h low</dt><dd id="tdLo">—</dd></div>
@@ -903,6 +905,7 @@
           <div><span>You paid</span><b>${usd(p.cost, 2)}</b></div>
           <div><span>Worth now</span><b>${usd(p.worth, 2)}</b></div>
           <div><span>If you sold now</span><b class="${tone(p.pl)}">${signed(p.pl, 2)}</b><em>after ${(feeRate() * 100).toFixed(2)}% est. fee</em></div>
+          ${p.known > 0 && isFinite(p.bid) ? `<div class="td-pos-fee"><span>Fees</span><b>${usd(p.buyFee + p.known * p.bid * p.fr, 2)}</b><em>${usd(p.buyFee, 2)} paid · about ${usd(p.known * p.bid * p.fr, 2)} to sell</em></div>` : ''}
           <div><span>Closed on ${esc(c)}</span><b class="${tone(p.realized)}">${p.closed ? signed(p.realized, 2) : '—'}</b><em>${p.closed ? `${p.closed} ${p.closed === 1 ? 'sale' : 'sales'}` : 'no sales yet'}</em></div>
           ${br ? `<div><span>At target ${usd(br.target)}</span><b class="up">${signed(br.atT, 2)}</b></div><div><span>At stop ${usd(br.stop)}</span><b class="dn">${signed(br.atS, 2)}</b></div>` : ''}
         </div>
@@ -944,6 +947,7 @@
       <label class="ac-f"><span id="lvAmtL">Amount in dollars</span><input name="amt" inputmode="decimal" placeholder="10.00"></label>
       <div class="lv-pcts" role="group" aria-label="Quick amounts">${[25, 50, 75, 100].map((p) => `<button type="button" data-lv="pct" data-p="${p}">${p === 100 ? 'Max' : p + '%'}</button>`).join('')}</div>
       <p class="lv-avail" id="lvAvail"></p>
+      <p class="lv-feeline" id="lvFeeL" hidden></p>
       <div class="lv-sbox" id="lvSellBox" hidden aria-live="off"></div>
       <div class="lv-two" data-show="bracket">
         <label class="ac-f"><span>Sell when up $</span><input name="up" inputmode="decimal" placeholder="10"></label>
@@ -1001,6 +1005,15 @@
     $('#lvAvail').textContent = S.side === 'BUY'
       ? `Cash to trade: ${usd(cash(), 2)}${cash('USDC') > 0 && cash('USD') > 0 ? ` (${usd(cash('USD'), 2)} USD, ${usd(cash('USDC'), 2)} USDC)` : ''}`
       : h ? `You have ${qty(h.avail)} ${c}${isFinite(bid) ? `, worth ${usd(h.avail * bid, 2)}` : ''}${h.hold > 0 ? ` (${qty(h.hold)} more in open orders)` : ''}` : `You don’t hold any ${c}.`;
+    const fl = $('#lvFeeL');
+    if (fl) {
+      const fr = feeRate(), amt = num(f.elements.amt.value), t = type.value;
+      let txt = '';
+      if (t === 'bracket') txt = `Fee: about ${(fr * 100).toFixed(2)}% of the sale, charged when it sells`;
+      else if (amt > 0 && S.side === 'BUY') txt = t === 'market' ? `Fee: about ${usd(amt * fr / (1 + fr), 2)} (${(fr * 100).toFixed(2)}%), included in your ${usd(amt, 2)}` : `Fee: about ${usd(amt * fr, 2)} (${(fr * 100).toFixed(2)}%), on top of ${usd(amt, 2)}`;
+      else if (amt > 0) txt = `Fee: about ${usd(amt * fr, 2)} (${(fr * 100).toFixed(2)}%) · you get about ${usd(amt * (1 - fr), 2)}`;
+      fl.hidden = !txt; if (fl.textContent !== txt) fl.textContent = txt;
+    }
     const brk = $('#lvBrk');
     if (type.value === 'bracket' && brk) {
       const b = bracketPlan();
