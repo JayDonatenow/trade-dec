@@ -694,7 +694,11 @@
     const amt = c.base_size ? qty(c.base_size) + ' ' + coin : c.quote_size ? usd(c.quote_size, 2) : '—';
     if (k.startsWith('trigger_bracket')) return { type: 'Target + stop', amt, price: `${usd(c.limit_price)} / ${usd(c.stop_trigger_price)}` };
     if (k.startsWith('stop_limit')) return { type: 'Stop', amt, price: `stop ${usd(c.stop_price)}` };
-    if (k.startsWith('limit')) return { type: 'Limit', amt, price: usd(c.limit_price) };
+    if (k.startsWith('limit')) {
+      const a = o.attached_order_configuration && o.attached_order_configuration.trigger_bracket_gtc;
+      const until = c.end_time ? ` · until ${when(c.end_time)}` : '';
+      return { type: (a ? 'Limit + sell points' : 'Limit') + until, amt, price: usd(c.limit_price) + (a ? ` → ${usd(a.limit_price)} / ${usd(a.stop_trigger_price)}` : '') };
+    }
     if (k.startsWith('market')) return { type: 'Market', amt, price: 'market' };
     return { type: k.replace(/_/g, ' ') || 'Order', amt, price: '—' };
   }
@@ -1145,6 +1149,7 @@
     const kind = o.dip ? 'Wait for a dip' : { market: 'Market (right now)', limit: 'Limit', bracket: 'Target + stop' }[o.type];
     const rows = [['Order', `${o.side === 'BUY' ? 'Buy' : 'Sell'} ${o.coin} · ${kind}`]];
     if (o.dip) rows.push(['Buys when', `the price drops ${o.dip.pct}% from ${usd(o.dip.ref)} to ${usd(num(c.limit_price))}`]);
+    if (o.dip && o.dip.sp) rows.push(['Then sells', `at ${usd(o.dip.sp.target)} (about +${usd(o.dip.sp.up, 2)}) or ${usd(o.dip.sp.stop)} (about −${usd(o.dip.sp.dn, 2)}), after fees, once the buy fills`]);
     if (o.unlock) rows.push(['Step 1', `Cancels your ${o.unlock.what}`], ['Step 2', `Sells all ${qty(num(c.base_size))} ${o.coin} at market right away`]);
     if (o.type === 'bracket') {
       const base = num(c.base_size), tgt = num(c.limit_price), stp = num(c.stop_trigger_price), now = base * (o.px.bid || 0);
@@ -1166,7 +1171,7 @@
         rows.push(['Result vs. what you paid', `${signed(res, 2)} (from your average buy price of ${usd(b.cost / b.qty)})`]);
       }
     }
-    if (o.type === 'limit') rows.push(['Stays open', o.dip ? 'on Coinbase, even with Trade Desk closed, until the price drops that far or you cancel it. If it never drops that far, nothing is bought.' : 'until it fills at your price or you cancel it']);
+    if (o.type === 'limit') rows.push(['Stays open', o.dip ? `on Coinbase, even with Trade Desk closed, until the price drops that far${o.dip.exp ? `, you cancel it, or ${new Date(c.end_time).toLocaleDateString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} (then it cancels itself)` : ' or you cancel it'}. If it never drops that far, nothing is bought.` : 'until it fills at your price or you cancel it']);
     dlg.innerHTML = `<form method="dialog" class="ac-box">
       <button class="ac-x" value="no" aria-label="Close">×</button>
       <h2>Check your order</h2>
@@ -1185,6 +1190,7 @@
       let cancelled = false;
       try {
         const body = { client_order_id: crypto.randomUUID(), product_id: o.product_id, side: o.side, order_configuration: o.order_configuration };
+        if (o.attached_order_configuration) body.attached_order_configuration = o.attached_order_configuration;
         if (o.unlock) {
           b.textContent = 'Cancelling your order…';
           const cr = await cb('POST', '/orders/batch_cancel', { body: { order_ids: o.unlock.ids } });
@@ -1238,7 +1244,18 @@
     if (pct >= 90) return { err: 'Pick a drop under 90%.' };
     if (!(amt > 0)) return { err: 'Enter how many dollars to spend.' };
     if (amt > cash(quote) + 1e-9) return { err: `That’s more than your ${usd(cash(quote), 2)} available.` };
-    return { c, ref, pct, amt, price, quote, fr, coins: amt / (price * (1 + fr)), fee: amt - amt / (1 + fr) };
+    const coins = amt / (price * (1 + fr)), out = { c, ref, pct, amt, price, quote, fr, coins, fee: amt - amt / (1 + fr) };
+    const v = (n) => dipDlg.querySelector(`[name=${n}]`);
+    out.exp = num(v('dexp').value) || 0;
+    if (v('dsp').checked) {
+      const up = num(v('dup').value), dn = num(v('ddn').value);
+      if (!(up > 0) || !(dn > 0)) return { err: 'Enter how many dollars up and down to sell at, or switch off sell points.' };
+      if (dn >= amt) return { err: `The down amount must be less than the ${usd(amt, 2)} you spend.` };
+      // sell prices that give back what you spent, plus or minus your amounts, after the sell fee
+      out.sp = { up, dn, target: (amt + up) / (coins * (1 - fr)), stop: (amt - dn) / (coins * (1 - fr)) };
+      if (!(out.sp.stop < price)) return { err: 'That down amount is too small: the stop would be above the dip price. Try a bigger number.' };
+    }
+    return out;
   }
   function paintDip() {
     const d = dipPlan(), out = dipDlg.querySelector('#dpOut'), go = dipDlg.querySelector('#dpGo'), c = coinOf();
@@ -1253,7 +1270,30 @@
       <div><dt>You’d get about</dt><dd>${qty(d.coins)} ${esc(d.c)}</dd></div>
       <div><dt>Fee (est. ${(d.fr * 100).toFixed(2)}%)</dt><dd>${usd(d.fee, 2)}</dd></div>
       <div><dt>You pay (incl. fee)</dt><dd>${usd(d.amt, 2)}</dd></div>
+      ${d.sp ? `<div><dt>Then sells at</dt><dd><span class="up">${usd(d.sp.target)} (+${usd(d.sp.up, 2)})</span> or <span class="dn">${usd(d.sp.stop)} (−${usd(d.sp.dn, 2)})</span></dd></div>` : ''}
+      <div><dt>Cancels itself</dt><dd>${d.exp ? `if not bought by ${esc(new Date(Date.now() + d.exp * 864e5).toLocaleDateString([], { month: 'short', day: 'numeric' }))}` : 'never (you cancel it)'}</dd></div>
     </dl>`;
+    paintLows();
+  }
+  // recent lows, as plain facts, to compare the dip with
+  const LOWS = {};
+  async function loadLows(c) {
+    if (LOWS[c] && Date.now() - LOWS[c].at < 300000) return;
+    try {
+      const r = await TDWeb.callTool('Coinbase', 'coinbase_products_candles', { product_id: c + '-USD', granularity: '1h', limit: 168 });
+      const cs = (r.candles || []).map((k) => ({ t: +k.start * 1000, l: +k.low })).filter((k) => k.t > 0 && k.l > 0);
+      if (!cs.length) return;
+      const now = Date.now(), low = (ms) => Math.min(...cs.filter((k) => k.t >= now - ms).map((k) => k.l));
+      LOWS[c] = { at: now, d1: low(864e5), d7: low(7 * 864e5), days: Math.round((now - Math.min(...cs.map((k) => k.t))) / 864e5) };
+    } catch {}
+  }
+  function paintLows() {
+    const el = dipDlg.querySelector('#dpLows'); if (!el) return;
+    const c = coinOf(), L = LOWS[c], ref = askOf(c), d = dipPlan();
+    if (!L || !isFinite(ref)) { el.innerHTML = '<span class="lv-mute">Getting recent lows…</span>'; return; }
+    const pc = (x) => { const v = (x / ref - 1) * 100; return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}%`; };
+    const reached = (x) => (d && !d.err ? (x <= d.price ? ' · your dip price was reached' : ' · didn’t reach your dip price') : '');
+    el.innerHTML = `<span>Lowest last 24h: <b>${usd(L.d1)}</b> (${pc(L.d1)})${reached(L.d1)}</span><span>Lowest last ${L.days >= 6 ? '7 days' : L.days + ' days'}: <b>${usd(L.d7)}</b> (${pc(L.d7)})${reached(L.d7)}</span>`;
   }
   function openDip() {
     const c = coinOf();
@@ -1268,6 +1308,13 @@
       <div class="lv-pcts" role="group" aria-label="Quick drops">${[2, 5, 10, 15, 20].map((p) => `<button type="button" data-dp="${p}">${p}%</button>`).join('')}</div>
       <label class="ac-f"><span>Amount in dollars (incl. fee)</span><input name="damt" inputmode="decimal" placeholder="10.00"></label>
       <p class="lv-avail">Cash to trade: ${usd(cash(), 2)}</p>
+      <p class="lv-dp-lows" id="dpLows"></p>
+      <label class="lv-dp-chk"><input type="checkbox" name="dsp" checked> Then sell automatically when up or down</label>
+      <div class="lv-two" id="dpSp">
+        <label class="ac-f"><span>Sell when up $</span><input name="dup" inputmode="decimal" value="10"></label>
+        <label class="ac-f"><span>Sell when down $</span><input name="ddn" inputmode="decimal" value="10"></label>
+      </div>
+      <label class="ac-f"><span>Cancel it if not bought within</span><select name="dexp"><option value="1">1 day</option><option value="7" selected>1 week</option><option value="30">30 days</option><option value="0">Never (I’ll cancel it)</option></select></label>
       <div id="dpOut"></div>
       <p class="ac-msg" id="dpErr" hidden></p>
       <p class="lv-fine">This places a limit buy on Coinbase. It waits there, even with Trade Desk closed, until the price drops that far or you cancel it. Your dollars are set aside while it waits. If the price never drops that far, nothing is bought.</p>
@@ -1275,10 +1322,12 @@
     </form>`;
     dipDlg.showModal();
     loadPrices([c + '-USD']).then(paintDip).catch(() => {});
+    loadLows(c).then(paintLows);
     paintDip();
     dipDlg.querySelector('[name=damt]').focus();
   }
-  dipDlg.addEventListener('input', paintDip);
+  dipDlg.addEventListener('input', () => { const sp = dipDlg.querySelector('#dpSp'); if (sp) sp.hidden = !dipDlg.querySelector('[name=dsp]').checked; paintDip(); });
+  dipDlg.addEventListener('change', paintDip);
   dipDlg.addEventListener('click', (e) => {
     const b = e.target.closest('[data-dp]'); if (!b) return;
     dipDlg.querySelector('[name=dpct]').value = b.dataset.dp; paintDip();
@@ -1299,8 +1348,21 @@
       const pInc = prod.price_increment || prod.quote_increment;
       const limit = step(d.price, pInc, 'down'), base = step(d.amt / (num(limit) * (1 + d.fr)), prod.base_increment);
       if (!(num(base) > 0) || (num(prod.base_min_size) > 0 && num(base) < num(prod.base_min_size))) throw new Error(`That amount is below Coinbase’s minimum for ${d.c}.`);
-      const o = { product_id: pid, side: 'BUY', order_configuration: { limit_limit_gtc: { base_size: base, limit_price: limit, post_only: false } }, coin: d.c, quote: d.quote, type: 'limit', px: { bid: bidOf(d.c), ask: d.ref }, dip: { pct: d.pct, ref: d.ref } };
-      const pv = await cb('POST', '/orders/preview', { body: { product_id: o.product_id, side: o.side, order_configuration: o.order_configuration } });
+      const cfg = d.exp
+        ? { limit_limit_gtd: { base_size: base, limit_price: limit, end_time: new Date(Date.now() + d.exp * 864e5).toISOString().replace(/\.\d+Z$/, 'Z'), post_only: false } }
+        : { limit_limit_gtc: { base_size: base, limit_price: limit, post_only: false } };
+      const o = { product_id: pid, side: 'BUY', order_configuration: cfg, coin: d.c, quote: d.quote, type: 'limit', px: { bid: bidOf(d.c), ask: d.ref }, dip: { pct: d.pct, ref: d.ref, exp: d.exp } };
+      if (d.sp) {
+        // re-work the sell prices from the rounded order, so up/down stay true to the dollars
+        const coins = num(base), spent = coins * num(limit) * (1 + d.fr);
+        const t = step((spent + d.sp.up) / (coins * (1 - d.fr)), pInc, 'up'), sl = step((spent - d.sp.dn) / (coins * (1 - d.fr)), pInc, 'down');
+        if (!(num(sl) > 0) || !(num(sl) < num(limit))) throw new Error('That down amount puts the stop at or above the dip price. Try a bigger number.');
+        o.attached_order_configuration = { trigger_bracket_gtc: { limit_price: t, stop_trigger_price: sl } };
+        o.dip.sp = { up: d.sp.up, dn: d.sp.dn, target: num(t), stop: num(sl), spent };
+      }
+      const pvBody = { product_id: o.product_id, side: o.side, order_configuration: o.order_configuration };
+      if (o.attached_order_configuration) pvBody.attached_order_configuration = o.attached_order_configuration;
+      const pv = await cb('POST', '/orders/preview', { body: pvBody });
       dipDlg.close();
       showPreview(o, pv);
     } catch (x) {
