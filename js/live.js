@@ -57,7 +57,7 @@
 
   const S = {
     uid: null, key: null, perms: null, accounts: [], prices: {}, products: {}, orders: [], fills: [], hist: [], histAt: 0, histErr: '',
-    book: {}, fillPL: {}, memo: {}, spark: {}, sparkAt: 0, fee: null, err: '', loaded: false, side: 'BUY', sellAll: false, unlock: false, view: 'loading',
+    book: {}, fillPL: {}, moreOpen: new Set(), memo: {}, spark: {}, sparkAt: 0, fee: null, err: '', loaded: false, side: 'BUY', sellAll: false, unlock: false, view: 'loading',
     coin: (read_('td-coin') || 'BTC').replace(/[^A-Z0-9]/g, '') || 'BTC', tf: GRAN[read_('td-tf')] ? read_('td-tf') : '1h', names: {}, info: {},
   };
 
@@ -268,17 +268,18 @@
       const size = num(f.size), price = num(f.price), fee = num(f.commission) || 0;
       if (!(size > 0) || !(price > 0)) continue;
       const coins = f.size_in_quote ? size / price : size, value = f.size_in_quote ? size : size * price;
-      const b = by[base] || (by[base] = { qty: 0, cost: 0, realized: 0, buys: 0, sells: 0, closedSells: 0, first: null, last: null });
+      const b = by[base] || (by[base] = { qty: 0, cost: 0, fees: 0, realized: 0, buys: 0, sells: 0, closedSells: 0, first: null, last: null, lot: [], lotSold: 0 });
       b.last = f.trade_time; if (!b.first) b.first = f.trade_time;
-      if (f.side === 'BUY') { b.qty += coins; b.cost += value + fee; b.buys++; continue; }
+      if (f.side === 'BUY') { b.qty += coins; b.cost += value + fee; b.fees += fee; b.buys++; b.lot.push({ t: f.trade_time, coins, price, value, fee }); continue; }
       if (f.side !== 'SELL') continue;
       b.sells++;
       if (b.qty <= 1e-12) continue; // sold coins with no buy in the history: cost unknown, left out
       const part = Math.min(coins, b.qty), avg = b.cost / b.qty, out = avg * part, got = (value - fee) * (part / coins);
       b.realized += got - out; b.closedSells++;
       S.fillPL[f.trade_id || f.entry_id] = got - out;
+      b.fees -= b.fees * (part / b.qty); b.lotSold += part;
       b.qty -= part; b.cost -= out;
-      if (b.qty < 1e-12) { b.qty = 0; b.cost = 0; }
+      if (b.qty < 1e-12) { b.qty = 0; b.cost = 0; b.fees = 0; b.lot = []; b.lotSold = 0; }
     }
     return by;
   }
@@ -317,13 +318,13 @@
 
   function position(a) {
     const fr = feeRate(), c = a.cur, amt = a.avail + a.hold, bid = bidOf(c), worth = amt * bid, b = S.book[c];
-    let known = 0, cost = NaN, avg = NaN;
-    if (b && b.qty > 0) { avg = b.cost / b.qty; known = Math.min(amt, b.qty); cost = avg * known; }
+    let known = 0, cost = NaN, avg = NaN, buyFee = NaN;
+    if (b && b.qty > 0) { avg = b.cost / b.qty; known = Math.min(amt, b.qty); cost = avg * known; buyFee = b.fees * (known / b.qty); }
     const net = known * bid * (1 - fr);
     const pl = known > 0 && isFinite(bid) ? net - cost : NaN;
     const plPct = isFinite(pl) && cost > 0 ? (pl / cost) * 100 : NaN;
     const plan = S.orders.filter((o) => String(o.product_id).split('-')[0] === c).map((o) => planOf(o, avg, fr)).filter(Boolean);
-    return { c, name: S.names[c] || a.name || c, amt, avail: a.avail, hold: a.hold, bid, worth, avg, cost, known, net, pl, plPct, partial: known > 0 && known < amt * 0.999, plan, realized: b ? b.realized : 0, closed: b ? b.closedSells : 0, buys: b ? b.buys : 0, first: b && b.first };
+    return { c, name: S.names[c] || a.name || c, amt, avail: a.avail, hold: a.hold, bid, worth, avg, cost, known, net, pl, plPct, partial: known > 0 && known < amt * 0.999, plan, realized: b ? b.realized : 0, closed: b ? b.closedSells : 0, buys: b ? b.buys : 0, first: b && b.first, buyFee, fr, lot: b ? b.lot : [], lotSold: b ? b.lotSold : 0 };
   }
   const positions = () => holdings().map(position).sort((x, y) => (isFinite(y.worth) ? y.worth : -1) - (isFinite(x.worth) ? x.worth : -1));
   const isDust = (p) => isFinite(p.worth) && p.worth < 0.5 && !p.plan.length;
@@ -540,7 +541,7 @@
       </section>
       <section class="ap-card" aria-labelledby="lvFillT">
         <div class="ap-card-hd"><div><h2 id="lvFillT">Recent fills</h2><p class="ap-sub">Your latest trades on Coinbase. “Result” is the gain or loss on a sale, from your average cost.</p></div></div>
-        <div class="hm-scroll"><table class="ap-table"><thead><tr><th>When</th><th>Coin</th><th>Side</th><th class="num">Amount</th><th class="num">Price</th><th class="num">Value</th><th class="num lv-hide-sm">Fee</th><th class="num">Result</th></tr></thead><tbody id="lvFill"></tbody></table></div>
+        <div class="hm-scroll"><table class="ap-table"><thead><tr><th>When</th><th>Coin</th><th>Side</th><th class="num">Amount</th><th class="num">Price</th><th class="num">Value</th><th class="num">Fee</th><th class="num">Result</th></tr></thead><tbody id="lvFill"></tbody></table></div>
       </section>`;
     cardsKey = '';
     paintAlertBtn();
@@ -618,6 +619,7 @@
         </div>` : ''}
       ${p.plan.filter((x) => x.kind !== 'bracket').map((x) => `<p class="lv-pc-plan">${x.kind === 'limit' ? `Limit sell at ${usd(x.target)}: <b class="${tone(x.atT)}">${signed(x.atT, 2)}</b>` : `Stop at ${usd(x.stop)}: <b class="${tone(x.atS)}">${signed(x.atS, 2)}</b>`}</p>`).join('')}
       ${p.partial ? `<p class="lv-pc-note">Cost known for ${qty(p.known)} of ${qty(p.amt)} ${esc(p.c)}; the rest came from outside your trade history.</p>` : !(p.known > 0) ? `<p class="lv-pc-note">No buy for this coin in your trade history, so its cost is unknown.</p>` : ''}
+      <details class="lv-pc-more" data-more="${esc(p.c)}"${S.moreOpen.has(p.c) ? ' open' : ''}><summary>All details &amp; fees</summary><div data-f="more"></div></details>
       <footer class="lv-pc-ft"><button type="button" class="ap-btn sm" data-open="${esc(p.c)}">Chart &amp; trade</button><button type="button" class="ap-btn ghost sm" data-lv="buy" data-c="${esc(p.c)}">Buy</button><button type="button" class="ap-btn ghost sm lv-sell" data-lv="sell" data-c="${esc(p.c)}">Sell</button></footer>
     </article>`;
   }
@@ -632,12 +634,56 @@
     set('plp', isFinite(p.plPct) ? pctS(p.plPct) : 'cost unknown', tone(p.pl));
     set('worth', usd(p.worth, 2));
     el.dataset.tone = tone(p.pl);
+    const mo = f('more');
+    if (mo) { const h = moreHTML(p); if (mo.dataset.h !== h) { mo.dataset.h = h; mo.innerHTML = h; } }
     const br = p.plan.find((x) => x.kind === 'bracket'), r = f('rng');
     if (br && r && isFinite(p.bid)) {
       const t = Math.max(0, Math.min(1, (p.bid - br.stop) / (br.target - br.stop)));
       r.style.left = (t * 100).toFixed(1) + '%';
       r.title = `Now ${usd(p.bid)}`;
     }
+  }
+
+  // every number behind a trade card: what you paid, the fees, what you'd get now and at your sell points
+  function moreHTML(p) {
+    const fr = p.fr, rate = (fr * 100).toFixed(2) + '%', maker = num(S.fee && S.fee.maker_fee_rate);
+    const row = (k, v, cls = '') => `<div><dt>${k}</dt><dd${cls ? ` class="${cls}"` : ''}>${v}</dd></div>`;
+    const sec = (title, rows) => `<section><h4>${title}</h4><dl>${rows.join('')}</dl></section>`;
+    if (!(p.known > 0)) return `<p class="lv-more-fine">No buy for this coin in your trade history, so its cost and buy fee are unknown. Selling all ${qty(p.amt)} ${esc(p.c)} now: worth ${usd(p.worth, 2)}, est. fee ${usd(p.worth * fr, 2)} (${rate}), you’d get about ${usd(p.worth * (1 - fr), 2)}.</p>`;
+    const gross = p.known * p.bid, sellFee = gross * fr, be = p.cost / (p.known * (1 - fr));
+    const out = [];
+    out.push(sec('Your buy', [
+      row('Bought', p.lot.length ? (p.lot.length === 1 ? esc(when(p.lot[0].t)) : `${p.lot.length} buys, first ${esc(when(p.lot[0].t))}`) : '—'),
+      row('Coins', `${qty(p.known)} ${esc(p.c)}`),
+      row('Avg buy price', usd(p.avg)),
+      row('Coins cost', usd(p.cost - p.buyFee, 2)),
+      row('Buy fee', usd(p.buyFee, 2)),
+      row('Total paid', `<b>${usd(p.cost, 2)}</b>`),
+    ]));
+    out.push(sec('If you sold now', [
+      row('Sell price', usd(p.bid)),
+      row('Worth', usd(gross, 2)),
+      row(`Sell fee (est. ${rate})`, '−' + usd(sellFee, 2)),
+      row('You’d get', usd(gross - sellFee, 2)),
+      row('Result', `<b>${signed(p.pl, 2)}</b>${isFinite(p.plPct) ? ` <em>${pctS(p.plPct)}</em>` : ''}`, tone(p.pl)),
+      row('Break-even price', usd(be)),
+    ]));
+    for (const x of p.plan) {
+      const pts = x.kind === 'bracket' ? [['Target', x.target, x.atT], ['Stop', x.stop, x.atS]] : x.kind === 'limit' ? [['Limit sell', x.target, x.atT]] : [['Stop', x.stop, x.atS]];
+      out.push(sec(x.kind === 'bracket' ? 'Your sell points' : 'Your sell order', pts.map(([k, px, res]) => {
+        const g = x.base * px, fe = g * fr;
+        return row(`${k} at ${usd(px)}`, `${usd(g - fe, 2)} back <em>after ${usd(fe, 2)} fee</em> · <b class="${tone(res)}">${signed(res, 2)}</b>`);
+      })));
+    }
+    out.push(sec('Fees', [
+      row('Paid to buy', usd(p.buyFee, 2)),
+      row('To sell now (est.)', usd(sellFee, 2)),
+      row('Round trip', `<b>${usd(p.buyFee + sellFee, 2)}</b>`),
+      row('Your fee rate', isFinite(maker) && maker >= 0 && maker < 0.1 ? `${rate} taker · ${(maker * 100).toFixed(2)}% maker` : rate),
+    ]));
+    if (p.lot.length) out.push(`<section><h4>Your buys</h4><div class="lv-more-buys">${p.lot.map((l) => `<p><span>${esc(when(l.t))}</span><span>${qty(l.coins)} ${esc(p.c)} at ${usd(l.price)}</span><span>${usd(l.value, 2)} + ${usd(l.fee, 2)} fee</span></p>`).join('')}</div>${p.lotSold > 0 ? `<p class="lv-more-fine">You’ve sold ${qty(p.lotSold)} ${esc(p.c)} since; the buy fee above is for the coins you still hold.</p>` : ''}</section>`);
+    out.push(`<p class="lv-more-fine">Buy fees are what Coinbase charged. Sell fees are estimates at your current rate; Coinbase shows the exact fee when it sells.</p>`);
+    return out.join('');
   }
 
   function describe(o) {
@@ -679,7 +725,7 @@
       const r = S.fillPL[f.trade_id || f.entry_id];
       return `<tr><td>${esc(when(f.trade_time))}</td><td><button type="button" class="lv-coin" data-open="${esc(coin)}">${icon(coin)}<b>${esc(f.product_id)}</b></button></td>
         <td><span class="lv-side ${f.side === 'SELL' ? 'dn' : 'up'}">${f.side === 'SELL' ? 'Sold' : 'Bought'}</span></td>
-        <td class="num">${qty(coins)}</td><td class="num">${usd(price)}</td><td class="num">${usd(val, 2)}</td><td class="num lv-hide-sm">${usd(num(f.commission), 2)}</td>
+        <td class="num">${qty(coins)}</td><td class="num">${usd(price)}</td><td class="num">${usd(val, 2)}</td><td class="num">${usd(num(f.commission), 2)}</td>
         <td class="num">${f.side === 'SELL' && r !== undefined ? `<b class="${tone(r)}">${signed(r, 2)}</b>` : '<span class="lv-mute">—</span>'}</td></tr>`;
     }).join('') : `<tr><td colspan="8" class="hm-wait">No fills yet.</td></tr>`;
   }
@@ -1382,6 +1428,10 @@
 
   /* ---------- Clicks and typing ---------- */
   const ours = (el) => homeEl.contains(el) || tradeEl.contains(el) || invite.contains(el);
+  root.addEventListener('toggle', (e) => {
+    const d = e.target; if (!d.matches || !d.matches('.lv-pc-more')) return;
+    if (d.open) S.moreOpen.add(d.dataset.more); else S.moreOpen.delete(d.dataset.more);
+  }, true);
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-lv],button[data-side],[data-tf]');
     if (!b || !ours(b)) return;
