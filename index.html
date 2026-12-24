@@ -6,8 +6,12 @@
 <title>Trade Desk · Trade crypto in plain English</title>
 <meta name="description" content="Practice trading crypto with $100 of fake money at live Coinbase prices, and learn the basics in plain English. Free, no sign-up.">
 <meta name="theme-color" content="#0a0d12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Trade Desk">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="img/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="img/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta property="og:title" content="Trade Desk">
 <meta property="og:description" content="Practice trading with live prices and fake money. Learn the basics in plain English.">
@@ -51,6 +55,7 @@
         <kbd>/</kbd>
         <div class="ap-results" id="gResults" role="listbox" hidden></div>
       </div>
+      <button type="button" class="td-getapp" data-getapp hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7m-3-3 3 3 3-3"/><path d="M10.5 18.5h3"/></svg><span>Get the app</span></button>
     </header>
     <div class="tr-tape" data-draw="tape" role="region" aria-label="Live market prices"></div>
 
@@ -65,7 +70,7 @@
       <div class="hm-ctas">
         <button type="button" class="hm-cta" data-goto="tab-practice">Start practicing</button>
         <button type="button" class="hm-cta ghost" data-goto="tab-school">Take the first lesson</button>
-        <button type="button" class="hm-cta ghost" id="hmInstall" hidden>Install the app</button>
+        <button type="button" class="hm-cta ghost" data-getapp hidden>Get the app</button>
       </div>
       <ul class="hm-points">
         <li><b>$100</b><span>practice money to start</span></li>

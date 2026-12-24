@@ -1,16 +1,75 @@
 {
   "name": "Trade Desk",
   "short_name": "Trade Desk",
-  "description": "Practice trading with live prices and fake money, and learn the basics in plain English.",
+  "description": "Trade crypto on your own Coinbase in plain English, or practice with fake money at live prices.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#04060b",
-  "theme_color": "#04060b",
+  "background_color": "#0a0d12",
+  "theme_color": "#0a0d12",
   "icons": [
-    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "img/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    {
+      "src": "img/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "img/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "img/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "img/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "img/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "id": "./",
+  "categories": [
+    "finance",
+    "education"
+  ],
+  "shortcuts": [
+    {
+      "name": "Trade",
+      "url": "./#tab-trade",
+      "icons": [
+        {
+          "src": "img/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Markets",
+      "url": "./#tab-markets",
+      "icons": [
+        {
+          "src": "img/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Practice",
+      "url": "./#tab-practice",
+      "icons": [
+        {
+          "src": "img/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }
