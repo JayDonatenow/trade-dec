@@ -598,3 +598,4 @@ html, body { margin: 0; background: #0a0d12 !important; }
 }
 .tr .lv-keyfile { align-self: flex-start; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--tr-accent-hi); }
 .tr .lv-keyfile:hover span { text-decoration: underline; }
+.tr .lv-steps .lv-must { padding: 8px 10px; border-radius: 10px; color: #ffe2a8; background: rgba(245, 166, 35, .1); box-shadow: inset 0 0 0 1px rgba(245, 166, 35, .4); }
