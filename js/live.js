@@ -94,16 +94,22 @@
   const EC_P256 = hex('301306072a8648ce3d020106082a8648ce3d030107');
   const sec1ToPkcs8 = (sec1) => der(0x30, cat(hex('020100'), EC_P256, der(0x04, sec1)));
   const ED_PREFIX = hex('302e020100300506032b657004220420');
-  const pemBody = (p) => p.replace(/-----[^-]+-----/g, '');
+  // keeps only the key's letters (the BEGIN/END lines are put on their own lines first)
+  const pemBody = (p) => p.split('\n').filter((l) => !/(BEGIN|END)\b/.test(l)).join('');
+  // undoes what copying on a phone can do to text: invisible characters, curly quotes, long dashes, odd spaces
+  const tidy = (t) => String(t || '').replace(/[\u200b-\u200d\u2060\ufeff]/g, '').replace(/[\u00a0\u2000-\u200a\u202f\u3000]/g, ' ').replace(/[\u2010-\u2015\u2212]/g, '-').replace(/[\u2018\u2019\u201c\u201d]/g, '"').replace(/\r\n?/g, '\n');
 
   async function readKey(nameIn, secretIn) {
-    let name = String(nameIn || '').trim(), secret = String(secretIn || '').trim();
+    let name = tidy(nameIn).trim(), secret = tidy(secretIn).trim();
     // the whole downloaded key file pasted into either box
     for (const t of [name, secret]) {
       if (t.startsWith('{')) { try { const j = JSON.parse(t); if (j.name || j.id) name = String(j.name || j.id); if (j.privateKey) secret = String(j.privateKey); } catch {} }
     }
     if (/PRIVATE KEY/.test(name) && !/PRIVATE KEY/.test(secret)) [name, secret] = [secret, name];
     secret = secret.replace(/\\n/g, '\n').trim();
+    name = name.replace(/^\s*"?(name|id)"?\s*:\s*/i, '').replace(/[\s"',]/g, '');
+    // the PEM's lines run together (some phones paste it as one line): put the BEGIN/END lines back on their own
+    secret = secret.replace(/^"|",?$/g, '').replace(/-+\s*((?:BEGIN|END) [A-Z ]*?PRIVATE KEY)\s*-+/g, '\n-----$1-----\n').trim();
     if (!/^[A-Za-z0-9/_.-]{8,200}$/.test(name)) throw new Error('That key name doesn’t look right. It looks like organizations/…/apiKeys/… (or a long ID). Copy it again from Coinbase.');
     if (!secret) throw new Error('Paste the private key too.');
     const tries = [];
@@ -504,8 +510,9 @@
           <li class="lv-guide"><a href="setup.html" target="_blank" rel="noopener">Open the step-by-step guide with pictures →</a></li>
         </ol>
         <form class="lv-form" id="lvKeyF" autocomplete="off">
-          <label class="ac-f"><span>API key name</span><input name="kname" spellcheck="false" placeholder="organizations/…/apiKeys/…"></label>
-          <label class="ac-f"><span>Private key</span><textarea name="ksecret" rows="5" spellcheck="false" placeholder="-----BEGIN EC PRIVATE KEY-----"></textarea></label>
+          <label class="ac-f"><span>API key name</span><input name="kname" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="organizations/…/apiKeys/…"></label>
+          <label class="ac-f"><span>Private key</span><textarea name="ksecret" rows="5" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="-----BEGIN EC PRIVATE KEY-----"></textarea></label>
+          <label class="lv-keyfile"><input type="file" name="kfile" accept=".json,.pem,.txt,application/json,text/plain" hidden><span>Or choose the key file Coinbase downloaded</span></label>
           ${msg ? `<p class="ac-msg${good ? ' good' : ''}" role="status">${esc(msg)}</p>` : ''}
           <ul class="lv-checks" id="lvChecks" hidden aria-live="polite"></ul>
           <div class="lv-kbtns"><button class="ap-btn ghost" type="button" data-lv="testkey">Test my key</button><button class="ac-go" type="submit">Connect Coinbase</button></div>
@@ -1643,6 +1650,17 @@
   coinIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); setCoin(coinIn.value); coinIn.blur(); } if (e.key === 'Escape') { coinIn.value = S.coin; coinIn.blur(); } });
   coinIn.addEventListener('focus', () => coinIn.select());
   coinIn.addEventListener('blur', () => { if (!coinIn.value.trim()) coinIn.value = S.coin; });
+  // the key file Coinbase downloads (cdp_api_key.json): fill both boxes from it, then test it
+  root.addEventListener('change', async (e) => {
+    if (e.target.name !== 'kfile' || !e.target.files || !e.target.files[0]) return;
+    const f = e.target.form, file = e.target.files[0];
+    e.target.value = '';
+    if (file.size > 20000) { toast('That file is too big to be a Coinbase key.'); return; }
+    const t = tidy(await file.text()).trim();
+    try { const j = JSON.parse(t); f.elements.kname.value = String(j.name || j.id || ''); f.elements.ksecret.value = String(j.privateKey || ''); }
+    catch { if (/PRIVATE KEY/.test(t)) f.elements.ksecret.value = t; else { toast('That file isn’t a Coinbase key file.'); return; } }
+    checkKey(f, false);
+  });
   root.addEventListener('submit', (e) => {
     if (!ours(e.target)) return;
     e.preventDefault();

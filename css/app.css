@@ -596,3 +596,5 @@ html, body { margin: 0; background: #0a0d12 !important; }
 @media (display-mode: standalone) {
   .tr .tr-bar { padding-top: env(safe-area-inset-top); min-height: calc(58px + env(safe-area-inset-top)); }
 }
+.tr .lv-keyfile { align-self: flex-start; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--tr-accent-hi); }
+.tr .lv-keyfile:hover span { text-decoration: underline; }
