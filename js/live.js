@@ -192,6 +192,7 @@
     try { j = await r.json(); } catch {}
     if (r.status === 404) throw Object.assign(new Error('The Trade Desk trading relay isn’t set up yet.'), { relay: true });
     if (!r.ok) throw new Error(j.error || j.message || `The trading relay answered ${r.status}.`);
+    if (j.status === 401 && S.key && S.key.alg === 'EdDSA') throw Object.assign(new Error('Coinbase didn’t accept this Ed25519 key. Make a new key on Coinbase and, under Advanced settings, change the signature algorithm to ECDSA (Coinbase picks Ed25519 by default). Then paste the new key here.'), { auth: true });
     if (j.status === 401) throw Object.assign(new Error('Coinbase didn’t accept this key. Check that you copied the full key name and private key, that the key uses ECDSA, and that it hasn’t been deleted. If you set an IP allowlist on the key, remove it.'), { auth: true });
     if (j.status === 403) throw new Error('This key isn’t allowed to do that. Make sure it has View and Trade switched on.');
     if (j.status === 429) throw new Error('Coinbase says too many requests. Wait a few seconds and try again.');
@@ -505,7 +506,7 @@
           <li>Open <a href="https://portal.cdp.coinbase.com/api-keys/secret" target="_blank" rel="noopener noreferrer">Coinbase’s API key page</a> and sign in with your Coinbase account.</li>
           <li>Click <b>Create API key</b> and give it a name like “Trade Desk”.</li>
           <li>Under <b>API restrictions</b>, switch on <b>View</b> and <b>Trade</b>. Leave <b>Transfer</b> off. Trade Desk refuses keys that can transfer.</li>
-          <li>Under <b>Advanced settings</b>, choose <b>ECDSA</b> as the signature algorithm, and leave the <b>IP allowlist</b> empty (any IP).</li>
+          <li class="lv-must">Open <b>Advanced settings</b> and change the signature algorithm to <b>ECDSA</b>. Coinbase picks Ed25519 by default, and that won’t work here. Leave the <b>IP allowlist</b> empty.</li>
           <li>Click <b>Create</b>, then copy the <b>API key name</b> and the <b>Private key</b> into the boxes here. Coinbase only shows the private key once.</li>
           <li class="lv-guide"><a href="setup.html" target="_blank" rel="noopener">Open the step-by-step guide with pictures →</a></li>
         </ol>

@@ -40,7 +40,7 @@
 
 <section class="kg-step"><span class="kg-n">4</span><div>
 <h2>Advanced settings: ECDSA, and no IP allowlist</h2>
-<p>Open <b>Advanced settings</b>. Set the signature algorithm to <b>ECDSA</b>. Leave the <b>IP allowlist</b> empty, so the key works from any network. (Trade Desk sends your signed requests through its relay, whose address can change, so an allowlist would block it.)</p>
+<p>Open <b>Advanced settings</b>. Change the signature algorithm to <b>ECDSA</b>: Coinbase picks Ed25519 by default, and Trade Desk can’t use it. Leave the <b>IP allowlist</b> empty, so the key works from any network. (Trade Desk sends your signed requests through its relay, whose address can change, so an allowlist would block it.)</p>
 <div class="kg-fig" aria-hidden="true"><div class="row"><span class="lbl">Signature algorithm</span><span>ECDSA</span></div><div class="row"><span class="lbl">IP allowlist</span><span>Empty (any IP)</span></div></div>
 </div></section>
 
@@ -62,7 +62,7 @@
 <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
 <tbody>
 <tr><td>Key doesn’t look right</td><td>Copy the key name and private key again. Include the BEGIN and END lines. Pasting the whole downloaded file also works.</td></tr>
-<tr><td>Coinbase didn’t accept this key</td><td>Check the key wasn’t deleted, that it uses ECDSA, and that the IP allowlist is empty. If unsure, make a new key.</td></tr>
+<tr><td>Coinbase didn’t accept this key (or the check says “Ed25519 key”)</td><td>Check the key wasn’t deleted, that it uses ECDSA, and that the IP allowlist is empty. If unsure, make a new key.</td></tr>
 <tr><td>Can transfer money out</td><td>Delete that key on Coinbase and make a new one with only View and Trade on.</td></tr>
 <tr><td>Trade is off</td><td>You can watch your account but not place orders. Make a new key with Trade on.</td></tr>
 </tbody></table></div>
