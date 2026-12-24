@@ -2,6 +2,7 @@
    Home's most-traded list, and the Markets tab. Prices tick live through TDStream. */
 (() => {
   const root = document.querySelector('.tr');
+  const wantApp = location.hash === '#get-app';
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const px = (p) => (!(p > 0) ? '—' : '$' + (p >= 1000 ? p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : p >= 1 ? p.toFixed(p >= 100 ? 2 : 4) : p.toPrecision(4)));
@@ -332,8 +333,59 @@
 
   /* ---------- Installable app ---------- */
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  /* "Get the app": installs Trade Desk to the phone's Home Screen (or the computer's dock) with its own icon. */
   let ask = null;
-  const inst = $('#hmInstall');
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; if (inst) inst.hidden = false; });
-  if (inst) inst.addEventListener('click', async () => { if (!ask) return; ask.prompt(); await ask.userChoice.catch(() => {}); ask = null; inst.hidden = true; });
+  const ua = navigator.userAgent;
+  const iOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const appBtns = () => document.querySelectorAll('[data-getapp]');
+  const showBtns = () => { const on = !installed(); appBtns().forEach((b) => { b.hidden = !on; }); };
+  showBtns();
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; showBtns(); });
+  addEventListener('appinstalled', () => { ask = null; appBtns().forEach((b) => { b.hidden = true; }); if (dlg.open) dlg.close(); });
+  const dlg = document.createElement('dialog');
+  dlg.className = 'ac-dlg td-app-dlg';
+  root.appendChild(dlg);
+  const shareIco = '<svg class="td-app-ico" viewBox="0 0 24 24" aria-label="Share"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/></svg>';
+  const dotsIco = '<svg class="td-app-ico" viewBox="0 0 24 24" aria-label="Menu"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>';
+  const plusIco = '<svg class="td-app-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
+  function steps() {
+    if (ask) return `<button type="button" class="ac-go td-app-go" data-app="install">Install Trade Desk</button><p class="td-app-small">One tap. It adds the Trade Desk icon to your ${android ? 'Home Screen' : 'computer'}.</p>`;
+    if (iOS) {
+      const safari = !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+      return `<ol class="td-app-steps">
+        <li><b>1</b><span>Tap the <em>Share</em> button ${shareIco} ${safari ? 'at the bottom of Safari (at the top on iPad)' : 'in your browser (at the top or bottom)'}.</span></li>
+        <li><b>2</b><span>Scroll down and tap <em>Add to Home Screen</em> ${plusIco}</span></li>
+        <li><b>3</b><span>Tap <em>Add</em>. Open Trade Desk from your Home Screen from now on.</span></li>
+      </ol>${safari ? '' : '<p class="td-app-small">Don’t see it? Open this page in Safari and try again.</p>'}`;
+    }
+    if (android) return `<ol class="td-app-steps">
+        <li><b>1</b><span>Tap the menu ${dotsIco} at the top right of Chrome.</span></li>
+        <li><b>2</b><span>Tap <em>Install app</em> or <em>Add to Home screen</em>.</span></li>
+        <li><b>3</b><span>Tap <em>Install</em>. Open Trade Desk from your Home Screen.</span></li>
+      </ol>`;
+    return `<ol class="td-app-steps">
+        <li><b>1</b><span><em>Chrome or Edge:</em> click the install icon at the right end of the address bar, or the menu, then <em>Install Trade Desk</em>.</span></li>
+        <li><b>2</b><span><em>Safari on Mac:</em> click <em>File</em>, then <em>Add to Dock</em>.</span></li>
+        <li><b>3</b><span><em>On your phone:</em> open this same link there and tap <em>Get the app</em>.</span></li>
+      </ol><button type="button" class="ac-btn ghost td-app-copy" data-app="copy">Copy link for your phone</button>`;
+  }
+  function openApp() {
+    dlg.innerHTML = `<form method="dialog" class="ac-box">
+      <button class="ac-x" value="no" aria-label="Close">×</button>
+      <div class="td-app-head"><img src="img/icon-192.png" alt="" width="56" height="56"><div><h2>Get the Trade Desk app</h2><p class="ac-sub">Free. ${iOS || android ? 'Its own icon on your phone, full screen' : 'Its own icon and window on your computer'}, no app store needed.</p></div></div>
+      ${steps()}
+      <ul class="td-app-perks"><li>Opens in one tap, like any app</li><li>Price alerts and sold alerts${iOS ? ' (on iPhone they only work from the Home Screen app)' : ''}</li><li>Always the newest version, no updates to download</li></ul>
+    </form>`;
+    dlg.showModal();
+  }
+  dlg.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-app]');
+    if (!b) return;
+    if (b.dataset.app === 'install' && ask) { ask.prompt(); const r = await ask.userChoice.catch(() => ({})); ask = null; if (r && r.outcome === 'accepted') dlg.close(); else dlg.querySelector('.td-app-go')?.replaceWith(document.createRange().createContextualFragment(steps())); }
+    if (b.dataset.app === 'copy') { try { await navigator.clipboard.writeText(location.origin + location.pathname); b.textContent = 'Link copied'; } catch { b.textContent = location.origin + location.pathname; } }
+  });
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-getapp]')) { e.preventDefault(); openApp(); } });
+  if (wantApp && !installed()) openApp();
 })();
