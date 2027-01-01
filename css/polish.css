@@ -1,0 +1,125 @@
+/* Trade Desk: finishing pass. Loaded last, so these win over the older layers.
+   Lines things up, gives every part of the Trade screen a steady place, and tidies small screens. */
+
+/* ---------- Order box: sits level with the chart (an old rule pushed it 76px down) ---------- */
+.tr .td-side .lv-tk { position: static; top: auto; }
+.tr .td-side { top: 76px; }
+
+/* ---------- Coin header: name and price left, actions right, figures in one even row ---------- */
+.tr .td-head {
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center;
+  gap: 14px 32px; padding: 16px 20px;
+}
+.tr .td-head .td-pick { grid-column: 1; }
+.tr .td-head .td-px { grid-column: 2; }
+.tr .td-head .td-acts { grid-column: 4; justify-self: end; flex-wrap: nowrap; }
+.tr .td-head .td-stats {
+  grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+  margin: 0; padding-top: 14px; border-top: 1px solid var(--color-border-line);
+}
+.tr .td-head .td-stats div { padding: 0 16px; border-left: 1px solid var(--color-border-line); min-width: 0; }
+.tr .td-head .td-stats div:first-child { padding-left: 0; border-left: 0; }
+.tr .td-head .td-stats dd { font-size: 14.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr .td-head .td-px b { font-variant-numeric: tabular-nums; }
+
+/* ---------- Chart card ---------- */
+.tr .td-chartc { padding: 12px 12px 12px; }
+.tr .td-tools { padding: 0 2px 10px; }
+.tr .td-chart { position: relative; }
+.tr .cx-read {
+  top: 9px; left: 12px; right: 12px; max-width: none; gap: 2px 12px;
+  padding-bottom: 7px; border-bottom: 1px solid rgba(148, 163, 184, .08);
+}
+.tr .cx-read span:first-child { color: var(--color-fg); font-weight: 600; }
+.tr .td-hint { margin: 10px 4px 0; line-height: 1.45; }
+
+/* ---------- Your position: an even grid with no empty holes ---------- */
+.tr .td-pos { padding: 18px 20px 20px; }
+.tr .td-pos-hd { align-items: flex-start; margin-bottom: 14px; }
+.tr .td-pos-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--color-fg-muted); }
+.tr .td-pos-sub b { font-weight: 700; }
+.tr .td-pos-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tr .td-pos-grid > div:last-child:nth-child(4n + 1) { grid-column: span 4; }
+.tr .td-pos-grid > div:last-child:nth-child(4n + 2) { grid-column: span 3; }
+.tr .td-pos-grid > div:last-child:nth-child(4n + 3) { grid-column: span 2; }
+.tr .td-pos-grid div { padding: 13px 15px; }
+.tr .td-pos-grid b { font-variant-numeric: tabular-nums; }
+.tr .td-pos-grid .td-pos-fee { background: var(--color-bg); box-shadow: inset 0 2px 0 rgba(245, 176, 65, .55); }
+.tr .td-pos h4 { margin: 20px 0 10px; }
+
+/* open orders on the Trade tab: rows that fit any width */
+.tr .td-ords { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.tr .td-ord {
+  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr) auto; align-items: center; gap: 10px 18px;
+  padding: 12px 14px; border-radius: 12px; background: var(--color-bg); border: 1px solid var(--color-border-line);
+}
+.tr .td-ord-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.tr .td-ord-main b { font-size: 14px; }
+.tr .td-ord-when { flex-basis: 100%; font-size: 12px; color: var(--tr-dim); }
+.tr .td-ord-dl { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 4px 14px; margin: 0; }
+.tr .td-ord-dl div { min-width: 0; }
+.tr .td-ord-dl dt { font-size: 11.5px; color: var(--tr-dim); }
+.tr .td-ord-dl dd { white-space: nowrap; margin: 1px 0 0; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tr .td-ord-dl .up { color: var(--color-ok); } .tr .td-ord-dl .dn { color: var(--color-bad); }
+.tr .td-ord-none { margin: 0; padding: 14px; border-radius: 12px; border: 1px dashed var(--color-border-line); font-size: 13px; color: var(--color-fg-muted); }
+
+/* ---------- Home: trade cards keep their buttons on one level ---------- */
+.tr .lv-pc .lv-pc-more { margin-top: auto; }
+.tr .lv-pc-hd, .tr .lv-pc-dl dd, .tr .lv-kpi b { font-variant-numeric: tabular-nums; }
+
+/* ---------- Medium screens: the order box moves under the chart ---------- */
+@media (max-width: 1180px) {
+  .tr .td-head { grid-template-columns: auto auto minmax(0, 1fr); }
+  .tr .td-head .td-acts { grid-column: 1 / -1; justify-self: start; }
+  .tr .td-grid { grid-template-columns: minmax(0, 1fr); }
+  .tr .td-left { display: contents; }
+  .tr .td-chartc { order: 1; }
+  .tr .td-side { order: 2; position: static; }
+  .tr .td-pos { order: 3; }
+  .tr .td-side .lv-tk { max-width: 560px; width: 100%; margin: 0 auto; }
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 760px) {
+  .tr .td-head { grid-template-columns: minmax(0, 1fr) auto; gap: 12px 14px; padding: 14px; }
+  .tr .td-head .td-pick { grid-column: 1; }
+  .tr .td-head .td-px { grid-column: 2; align-items: flex-end; text-align: right; }
+  .tr .td-head .td-acts { grid-column: 1 / -1; justify-self: stretch; display: grid; grid-template-columns: 1fr 1fr; }
+  .tr .td-head .td-stats { grid-template-columns: 1fr 1fr; row-gap: 12px; }
+  .tr .td-head .td-stats div:nth-child(3) { padding-left: 0; border-left: 0; }
+  .tr .td-pos { padding: 16px 14px; }
+  .tr .td-pos-grid { grid-template-columns: 1fr 1fr; }
+  .tr .td-pos-grid > div:last-child:nth-child(n) { grid-column: auto; }
+  .tr .td-pos-grid > div:last-child:nth-child(odd) { grid-column: span 2; }
+  .tr .td-ord { grid-template-columns: minmax(0, 1fr) auto; }
+  .tr .td-ord-dl { grid-column: 1 / -1; grid-row: 2; }
+  .tr .td-side .lv-tk { max-width: none; }
+  .tr .cx-read { left: 8px; right: 8px; }
+}
+
+/* ---------- Home: open orders use the same rows; recent fills stack on phones ---------- */
+.tr #lvOrd .td-ord-main .lv-coin { margin-right: 4px; }
+@media (max-width: 760px) {
+  .tr .lv-fills thead { display: none; }
+  .tr .lv-fills, .tr .lv-fills tbody { display: block; }
+  .tr .lv-fills tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 2px; border-bottom: 1px solid var(--color-border-line); }
+  .tr .lv-fills tr:last-child { border-bottom: 0; }
+  .tr .lv-fills td { display: block; padding: 0 !important; border: 0 !important; text-align: left !important; min-width: 0; }
+  .tr .lv-fills td.lv-f-coin { grid-column: 1 / 3; grid-row: 1; }
+  .tr .lv-fills td.lv-f-side { grid-column: 3; grid-row: 1; text-align: right !important; }
+  .tr .lv-fills td.lv-f-when { grid-column: 1 / -1; grid-row: 2; font-size: 12px; color: var(--tr-dim); }
+  .tr .lv-fills td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--tr-dim); font-weight: 500; }
+  .tr .lv-fills td.hm-wait { grid-column: 1 / -1; }
+  .tr .lv-pc-hd .lv-pc-px { text-align: right; }
+}
+
+/* ---------- Phones: coin lists fit the screen, with the day's change always in view ---------- */
+@media (max-width: 760px) {
+  .tr .hm-table td, .tr .hm-table th { padding-left: 8px; padding-right: 8px; }
+  .tr .hm-table td:first-child, .tr .hm-table th:first-child { padding-left: 4px; }
+  .tr .hm-table .hm-coin span { max-width: 14ch; }
+  .tr .mk-table td.num, .tr .hm-table td.num { font-size: 13px; }
+}
+
+/* ---------- Practice: the tab row wraps instead of hiding its last tab ---------- */
+.tr .pd .tabs { flex-wrap: wrap; overflow: visible; }

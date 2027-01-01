@@ -58,7 +58,7 @@
   const S = {
     uid: null, key: null, perms: null, accounts: [], prices: {}, products: {}, orders: [], fills: [], hist: [], histAt: 0, histErr: '',
     book: {}, fillPL: {}, moreOpen: new Set(), memo: {}, spark: {}, sparkAt: 0, fee: null, err: '', loaded: false, side: 'BUY', sellAll: false, unlock: false, view: 'loading',
-    coin: (read_('td-coin') || 'BTC').replace(/[^A-Z0-9]/g, '') || 'BTC', tf: GRAN[read_('td-tf')] ? read_('td-tf') : '1h', names: {}, info: {},
+    coin: (read_('td-coin') || 'BTC').replace(/[^A-Z0-9]/g, '') || 'BTC', tf: GRAN[read_('td-tf')] ? read_('td-tf') : '1h', names: {}, info: {}, hl: {},
   };
 
   /* ---------- Key storage: a locked browser key in IndexedDB, one per Trade Desk login ---------- */
@@ -545,11 +545,11 @@
       </section>
       <section class="ap-card" aria-labelledby="lvOrdT">
         <div class="ap-card-hd"><div><h2 id="lvOrdT">Open orders</h2><p class="ap-sub">Orders waiting on Coinbase. “If it fills” compares the sale, after the estimated fee, with what you paid.</p></div></div>
-        <div class="hm-scroll"><table class="ap-table"><thead><tr><th>Coin</th><th>Order</th><th class="num">Amount</th><th class="num">Price</th><th class="num">If it fills</th><th class="lv-hide-sm">Placed</th><th class="hm-go"><span class="tr-sr">Cancel</span></th></tr></thead><tbody id="lvOrd"></tbody></table></div>
+        <div id="lvOrd"></div>
       </section>
       <section class="ap-card" aria-labelledby="lvFillT">
         <div class="ap-card-hd"><div><h2 id="lvFillT">Recent fills</h2><p class="ap-sub">Your latest trades on Coinbase. “Result” is the gain or loss on a sale, from your average cost.</p></div></div>
-        <div class="hm-scroll"><table class="ap-table"><thead><tr><th>When</th><th>Coin</th><th>Side</th><th class="num">Amount</th><th class="num">Price</th><th class="num">Value</th><th class="num">Fee</th><th class="num">Result</th></tr></thead><tbody id="lvFill"></tbody></table></div>
+        <div class="hm-scroll"><table class="ap-table lv-fills"><thead><tr><th>When</th><th>Coin</th><th>Side</th><th class="num">Amount</th><th class="num">Price</th><th class="num">Value</th><th class="num">Fee</th><th class="num">Result</th></tr></thead><tbody id="lvFill"></tbody></table></div>
       </section>`;
     cardsKey = '';
     paintAlertBtn();
@@ -721,26 +721,29 @@
     if (p.kind === 'limit') return `<span class="${tone(p.atT)}">${signed(p.atT, 2)}</span>`;
     return `<span class="${tone(p.atS)}">${signed(p.atS, 2)}</span>`;
   }
-  function orderRows(list, cols = 7) {
-    return list.length ? list.map((o) => {
-      const d = describe(o);
-      return `<tr><td><button type="button" class="lv-coin" data-open="${esc(String(o.product_id).split('-')[0])}">${icon(String(o.product_id).split('-')[0])}<b>${esc(o.product_id)}</b></button></td>
-        <td><span class="lv-side ${o.side === 'SELL' ? 'dn' : 'up'}">${o.side === 'SELL' ? 'Sell' : 'Buy'}</span> ${esc(d.type)}</td>
-        <td class="num">${esc(d.amt)}</td><td class="num">${esc(d.price)}</td><td class="num">${ifFills(o)}</td><td class="lv-hide-sm">${esc(when(o.created_time))}</td>
-        <td class="hm-go"><button type="button" class="ap-btn ghost sm lv-x" data-lv="cancel" data-id="${esc(o.order_id)}">Cancel</button></td></tr>`;
-    }).join('') : `<tr><td colspan="${cols}" class="hm-wait">No open orders.</td></tr>`;
+  // the Trade tab's orders for one coin, as tidy rows that fit any screen
+  function orderList(list, c, all) {
+    if (!list.length) return `<p class="td-ord-none">${all ? 'No open orders. Limit orders and sell points you place show up here.' : `No open ${esc(c)} orders. Orders you place here show up in this list.`}</p>`;
+    return `<ul class="td-ords">${list.map((o) => {
+      const d = describe(o), coin = String(o.product_id).split('-')[0];
+      return `<li class="td-ord">
+        <div class="td-ord-main">${all ? `<button type="button" class="lv-coin" data-open="${esc(coin)}">${icon(coin)}<b>${esc(coin)}</b></button>` : ''}<span class="lv-side ${o.side === 'SELL' ? 'dn' : 'up'}">${o.side === 'SELL' ? 'Sell' : 'Buy'}</span><b>${esc(d.type)}</b><span class="td-ord-when">${esc(when(o.created_time))}</span></div>
+        <dl class="td-ord-dl"><div><dt>Amount</dt><dd>${esc(d.amt)}</dd></div><div><dt>Price</dt><dd>${esc(d.price)}</dd></div><div><dt>If it fills</dt><dd>${ifFills(o)}</dd></div></dl>
+        <button type="button" class="ap-btn ghost sm lv-x" data-lv="cancel" data-id="${esc(o.order_id)}">Cancel</button>
+      </li>`;
+    }).join('')}</ul>`;
   }
-  function paintOrders() { const el = $('#lvOrd'); if (el) el.innerHTML = orderRows(S.orders); }
+  function paintOrders() { const el = $('#lvOrd'); if (el) { const h = orderList(S.orders, '', true); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } } }
   function paintFills() {
     const el = $('#lvFill'); if (!el) return;
     el.innerHTML = S.fills.length ? S.fills.slice(0, 15).map((f) => {
       const size = num(f.size), price = num(f.price), coin = String(f.product_id).split('-')[0];
       const val = f.size_in_quote ? size : size * price, coins = f.size_in_quote ? size / price : size;
       const r = S.fillPL[f.trade_id || f.entry_id];
-      return `<tr><td>${esc(when(f.trade_time))}</td><td><button type="button" class="lv-coin" data-open="${esc(coin)}">${icon(coin)}<b>${esc(f.product_id)}</b></button></td>
-        <td><span class="lv-side ${f.side === 'SELL' ? 'dn' : 'up'}">${f.side === 'SELL' ? 'Sold' : 'Bought'}</span></td>
-        <td class="num">${qty(coins)}</td><td class="num">${usd(price)}</td><td class="num">${usd(val, 2)}</td><td class="num">${usd(num(f.commission), 2)}</td>
-        <td class="num">${f.side === 'SELL' && r !== undefined ? `<b class="${tone(r)}">${signed(r, 2)}</b>` : '<span class="lv-mute">—</span>'}</td></tr>`;
+      return `<tr><td class="lv-f-when">${esc(when(f.trade_time))}</td><td class="lv-f-coin"><button type="button" class="lv-coin" data-open="${esc(coin)}">${icon(coin)}<b>${esc(f.product_id)}</b></button></td>
+        <td class="lv-f-side"><span class="lv-side ${f.side === 'SELL' ? 'dn' : 'up'}">${f.side === 'SELL' ? 'Sold' : 'Bought'}</span></td>
+        <td class="num" data-l="Amount">${qty(coins)}</td><td class="num" data-l="Price">${usd(price)}</td><td class="num" data-l="Value">${usd(val, 2)}</td><td class="num" data-l="Fee">${usd(num(f.commission), 2)}</td>
+        <td class="num" data-l="Result">${f.side === 'SELL' && r !== undefined ? `<b class="${tone(r)}">${signed(r, 2)}</b>` : '<span class="lv-mute">—</span>'}</td></tr>`;
     }).join('') : `<tr><td colspan="8" class="hm-wait">No fills yet.</td></tr>`;
   }
 
@@ -836,9 +839,12 @@
       if (id !== candleReq) return;
       const cs = (r.candles || []).map((k) => ({ t: +k.start * 1000, o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: +k.volume })).filter((k) => k.t > 0 && k.c > 0).sort((a, b) => a.t - b.t);
       candleAt = Date.now();
+      const day = cs.filter((k) => k.t >= Date.now() - 86400e3);
+      if (day.length && GRAN[tf] <= 3600) S.hl[c] = { hi: Math.max(...day.map((k) => k.h)), lo: Math.min(...day.map((k) => k.l)) };
       linesKey = '';
       chart.set({ candles: cs, gran: GRAN[tf], lines: chartLines(), msg: cs.length ? '' : `Coinbase has no ${c}-USD chart.` });
       updateLines();
+      if (c === S.coin) paintHead();
     } catch {
       if (id === candleReq && !quiet) chart.set({ candles: [], msg: `Couldn’t load the ${c} chart. Check the coin name and your internet connection.` });
     }
@@ -865,6 +871,7 @@
       set('tdBa', `${usd(t.bid)} / ${usd(t.ask)}`);
     } else {
       if (isFinite(i.vol)) set('tdVol', usd(i.vol, 0));
+      const hl = S.hl[c]; if (hl) { set('tdHi', usd(hl.hi)); set('tdLo', usd(hl.lo)); }
       const b = bidOf(c), a = askOf(c);
       if (isFinite(b)) set('tdBa', `${usd(b)} / ${usd(a)}`);
     }
@@ -906,7 +913,7 @@
     let top;
     if (h) {
       const p = position(h), br = p.plan.find((x) => x.kind === 'bracket');
-      top = `<div class="td-pos-hd"><h3>Your ${esc(c)} position</h3><span class="lv-chip ${tone(p.pl)}">${isFinite(p.pl) ? `${signed(p.pl, 2)} · ${pctS(p.plPct)}` : 'cost unknown'}</span></div>
+      top = `<div class="td-pos-hd"><div><h3>Your ${esc(c)} position</h3><p class="td-pos-sub">${p.closed ? `Closed ${esc(c)} trades: <b class="${tone(p.realized)}">${signed(p.realized, 2)}</b> from ${p.closed} ${p.closed === 1 ? 'sale' : 'sales'}` : `No closed ${esc(c)} trades yet`}</p></div><span class="lv-chip ${tone(p.pl)}">${isFinite(p.pl) ? `${signed(p.pl, 2)} · ${pctS(p.plPct)}` : 'cost unknown'}</span></div>
         <div class="td-pos-grid">
           <div><span>Amount</span><b>${qty(p.amt)} ${esc(c)}</b>${p.hold > 0 ? `<em>${qty(p.hold)} in orders</em>` : ''}</div>
           <div><span>Avg buy price</span><b>${usd(p.avg)}</b></div>
@@ -914,14 +921,13 @@
           <div><span>Worth now</span><b>${usd(p.worth, 2)}</b></div>
           <div><span>If you sold now</span><b class="${tone(p.pl)}">${signed(p.pl, 2)}</b><em>after ${(feeRate() * 100).toFixed(2)}% est. fee</em></div>
           ${p.known > 0 && isFinite(p.bid) ? `<div class="td-pos-fee"><span>Fees</span><b>${usd(p.buyFee + p.known * p.bid * p.fr, 2)}</b><em>${usd(p.buyFee, 2)} paid · about ${usd(p.known * p.bid * p.fr, 2)} to sell</em></div>` : ''}
-          <div><span>Closed on ${esc(c)}</span><b class="${tone(p.realized)}">${p.closed ? signed(p.realized, 2) : '—'}</b><em>${p.closed ? `${p.closed} ${p.closed === 1 ? 'sale' : 'sales'}` : 'no sales yet'}</em></div>
           ${br ? `<div><span>At target ${usd(br.target)}</span><b class="up">${signed(br.atT, 2)}</b></div><div><span>At stop ${usd(br.stop)}</span><b class="dn">${signed(br.atS, 2)}</b></div>` : ''}
         </div>
         ${p.partial ? `<p class="lv-pc-note">Cost known for ${qty(p.known)} of ${qty(p.amt)} ${esc(c)}; the rest came from outside your trade history.</p>` : ''}`;
     } else {
       top = `<div class="td-pos-hd"><h3>Your ${esc(c)} position</h3>${b && b.closedSells ? `<span class="lv-chip ${tone(b.realized)}">closed ${signed(b.realized, 2)}</span>` : ''}</div><p class="lv-mute">You don’t hold any ${esc(c)} right now.</p>`;
     }
-    el.innerHTML = top + `<h4>Open ${esc(c)} orders</h4><div class="hm-scroll"><table class="ap-table"><thead><tr><th>Coin</th><th>Order</th><th class="num">Amount</th><th class="num">Price</th><th class="num">If it fills</th><th class="lv-hide-sm">Placed</th><th class="hm-go"><span class="tr-sr">Cancel</span></th></tr></thead><tbody>${orderRows(ords)}</tbody></table></div>`;
+    el.innerHTML = top + `<h4>Open ${esc(c)} orders</h4>${orderList(ords, c)}`;
   }
 
   function paintSide(keep) {

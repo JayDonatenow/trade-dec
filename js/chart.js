@@ -16,7 +16,8 @@
     const cv = host.querySelector('canvas'), read = host.querySelector('.cx-read'), empty = host.querySelector('.cx-empty');
     const ctx = cv.getContext('2d');
     const S = { c: [], lines: [], gran: 3600, show: 0, zoom: 0, off: 0, hover: null, W: 0, H: 0, msg: 'Loading chart…', map: null };
-    const AX = 70, TOP = 10, TB = 22;
+    const AX = 70, TB = 22;
+    let TOP = 10; // the readout sits in a band above the candles, so it never covers them or your lines
 
     function colors() {
       const cs = getComputedStyle(host);
@@ -50,6 +51,7 @@
       if (!S.W) size();
       const col = colors();
       ctx.clearRect(0, 0, S.W, S.H);
+      TOP = read.offsetHeight ? read.offsetHeight + 14 : 10;
       const { list, show } = visible();
       empty.textContent = list.length ? '' : S.msg;
       empty.hidden = !!list.length;
@@ -68,14 +70,21 @@
       const slot = plotW() / show, bw = Math.max(1, Math.min(14, slot * 0.68));
       const X = (i) => (i + 0.5) * slot + (show - list.length) * slot;
 
-      // grid + price axis
+      // the tags on the price axis (your lines and the last price), spread out so none overlap
+      const last = list[list.length - 1];
+      const clampY = (y) => Math.max(TOP + 9, Math.min(TOP + priceH - 9, y));
+      const axis = [];
+      for (const L of S.lines) if (L.price > 0) axis.push({ y: clampY(Y(L.price)), text: fmt(L.price), bg: lineColor(L, col) });
+      if (S.off === 0) axis.push({ y: clampY(Y(last.c)), text: fmt(last.c), bg: last.c >= last.o ? col.up : col.dn, last: true });
+      spread(axis, 19, TOP + 9, TOP + priceH - 9);
+      // grid + price axis (a grid number is skipped when one of your tags sits on it)
       ctx.font = '11px Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle';
       const steps = 5;
       ctx.strokeStyle = col.grid; ctx.lineWidth = 1; ctx.fillStyle = col.text; ctx.textAlign = 'left';
       for (let i = 0; i <= steps; i++) {
         const p = lo + (hi - lo) * (i / steps), y = Math.round(Y(p)) + 0.5;
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW(), y); ctx.stroke();
-        ctx.fillText(fmt(p), plotW() + 8, y);
+        if (!axis.some((a) => Math.abs(a.y - y) < 13)) ctx.fillText(fmt(p), plotW() + 8, y);
       }
       // time axis
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
@@ -102,9 +111,10 @@
         ctx.fillRect(Math.round(x - bw / 2), top, Math.max(1, Math.round(bw)), h);
       });
       // your lines (draggable ones show a grip; while dragging, the old spot stays faint)
+      const left = [];
       for (const L of S.lines) {
         if (!(L.price > 0)) continue;
-        const c = L.kind === 'target' ? col.up : L.kind === 'stop' ? col.dn : L.kind === 'limit' ? col.warn : L.kind === 'alert' ? col.alert : col.acc;
+        const c = lineColor(L, col);
         const moving = lineDrag && lineDrag.L === L;
         if (moving) {
           const y0 = Y(lineDrag.from);
@@ -116,17 +126,17 @@
         ctx.save(); ctx.strokeStyle = c; ctx.setLineDash(off ? [2, 4] : L.draft ? [3, 3] : [6, 4]); ctx.lineWidth = moving || (hoverLine === L) ? 2 : 1.25;
         if (L.draft && !moving) ctx.globalAlpha = .8;
         ctx.beginPath(); ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(plotW(), Math.round(y) + 0.5); ctx.stroke(); ctx.restore();
-        tag(`${L.drag && !off ? '⇕ ' : ''}${L.label} ${fmt(L.price)}${off}`, 8, y, c, 'left');
-        tag(fmt(L.price), plotW() + 2, y, c, 'axis');
+        left.push({ y, text: `${L.drag && !off ? '⇕ ' : ''}${L.label} ${fmt(L.price)}${off}`, bg: c });
       }
       // last price
-      const last = list[list.length - 1];
       if (S.off === 0) {
         const c = last.c >= last.o ? col.up : col.dn, y = Y(last.c);
         ctx.save(); ctx.strokeStyle = c; ctx.globalAlpha = .55; ctx.setLineDash([1, 3]);
         ctx.beginPath(); ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(plotW(), Math.round(y) + 0.5); ctx.stroke(); ctx.restore();
-        tag(fmt(last.c), plotW() + 2, y, c, 'axis');
       }
+      spread(left, 21, TOP + 9, TOP + priceH - 9);
+      for (const t of left) tag(t.text, 8, t.y, t.bg, 'left');
+      for (const t of axis) tag(t.text, plotW() + 2, t.y, t.bg, 'axis');
       // crosshair
       const hv = S.hover;
       let k = last;
@@ -141,7 +151,9 @@
         if (hv.y <= TOP + priceH) tag(fmt(hi - (hv.y - TOP) / priceH * (hi - lo)), plotW() + 2, hv.y, col.cross, 'axis', col.fg);
       }
       const chg = k.o ? (k.c / k.o - 1) * 100 : 0;
+      const rh = read.offsetHeight;
       read.innerHTML = `<span>${tlabel(k.t, true)}</span><span>O <b>${fmt(k.o)}</b></span><span>H <b>${fmt(k.h)}</b></span><span>L <b>${fmt(k.l)}</b></span><span>C <b class="${k.c >= k.o ? 'up' : 'dn'}">${fmt(k.c)}</b></span><span class="${chg >= 0 ? 'up' : 'dn'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span>${k.v ? `<span>Vol <b>${volFmt(k.v)}</b></span>` : ''}`;
+      if (read.offsetHeight !== rh) redraw();
 
       function tag(text, x, y, bg, mode, fg) {
         ctx.font = '600 11px Inter, system-ui, sans-serif';
@@ -153,6 +165,14 @@
         ctx.fillText(text, left + 6, top + h / 2 + 0.5);
         ctx.font = '11px Inter, system-ui, sans-serif';
       }
+    }
+    function lineColor(L, col) { return L.kind === 'target' ? col.up : L.kind === 'stop' ? col.dn : L.kind === 'limit' ? col.warn : L.kind === 'alert' ? col.alert : col.acc; }
+    // nudge labels apart (kept in order) so each one can be read
+    function spread(a, gap, min, max) {
+      a.sort((x, y) => x.y - y.y);
+      for (let i = 1; i < a.length; i++) if (a[i].y - a[i - 1].y < gap) a[i].y = a[i - 1].y + gap;
+      if (a.length && a[a.length - 1].y > max) { a[a.length - 1].y = max; for (let i = a.length - 2; i >= 0; i--) if (a[i + 1].y - a[i].y < gap) a[i].y = a[i + 1].y - gap; }
+      for (const t of a) t.y = Math.max(min, t.y);
     }
     function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
     function tlabel(t, full) {
