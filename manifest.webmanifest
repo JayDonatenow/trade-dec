@@ -5,8 +5,8 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0a0d12",
-  "theme_color": "#0a0d12",
+  "background_color": "#f6efe6",
+  "theme_color": "#f6efe6",
   "icons": [
     {
       "src": "img/icon-180.png",
@@ -52,7 +52,7 @@
       ]
     },
     {
-      "name": "Markets",
+      "name": "Crypto",
       "url": "./#tab-markets",
       "icons": [
         {

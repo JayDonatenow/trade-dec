@@ -280,7 +280,7 @@
       const size = num(f.size), price = num(f.price), fee = num(f.commission) || 0;
       if (!(size > 0) || !(price > 0)) continue;
       const coins = f.size_in_quote ? size / price : size, value = f.size_in_quote ? size : size * price;
-      const b = by[base] || (by[base] = { qty: 0, cost: 0, fees: 0, realized: 0, buys: 0, sells: 0, closedSells: 0, first: null, last: null, lot: [], lotSold: 0 });
+      const b = by[base] || (by[base] = { qty: 0, cost: 0, fees: 0, closedFees: 0, realized: 0, buys: 0, sells: 0, closedSells: 0, first: null, last: null, lot: [], lotSold: 0 });
       b.last = f.trade_time; if (!b.first) b.first = f.trade_time;
       if (f.side === 'BUY') { b.qty += coins; b.cost += value + fee; b.fees += fee; b.buys++; b.lot.push({ t: f.trade_time, coins, price, value, fee }); continue; }
       if (f.side !== 'SELL') continue;
@@ -289,6 +289,7 @@
       const part = Math.min(coins, b.qty), avg = b.cost / b.qty, out = avg * part, got = (value - fee) * (part / coins);
       b.realized += got - out; b.closedSells++;
       S.fillPL[f.trade_id || f.entry_id] = got - out;
+      b.closedFees += b.fees * (part / b.qty) + fee * (part / coins);
       b.fees -= b.fees * (part / b.qty); b.lotSold += part;
       b.qty -= part; b.cost -= out;
       if (b.qty < 1e-12) { b.qty = 0; b.cost = 0; b.fees = 0; b.lot = []; b.lotSold = 0; }
@@ -545,6 +546,10 @@
         <p class="lv-note" id="lvPerm" hidden></p>
         <div class="lv-kpis" id="lvSum"><p class="lv-wait">Loading your Coinbase…</p></div>
       </section>
+      <section class="ap-card cl-fees" aria-labelledby="lvFeeT">
+        <div class="ap-card-hd"><div><h2 id="lvFeeT">Fee tracker</h2><p class="ap-sub">Every fee Coinbase charged on your trades, added up from your trade history.</p></div></div>
+        <div id="lvFees"><p class="lv-wait">Adding up your fees…</p></div>
+      </section>
       <section class="ap-card" aria-labelledby="lvPosT">
         <div class="ap-card-hd"><div><h2 id="lvPosT">Your trades</h2><p class="ap-sub">Each coin you hold: what you paid, what it’s worth, and what you’d be up or down if you sold it now, after Coinbase’s estimated fee.</p></div>
           <div class="hm-card-r"><button type="button" class="ap-link" data-goto="tab-trade">Open Trade →</button></div></div>
@@ -581,6 +586,44 @@
     paintCards();
     paintOrders();
     paintFills();
+    paintFees();
+  }
+
+  /* ---------- Fee tracker: what trading has cost in fees ---------- */
+  function feeStats() {
+    const now = new Date();
+    const wk = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)).getTime();
+    const mo = new Date(now.getFullYear(), now.getMonth(), 1).getTime(), yr = new Date(now.getFullYear(), 0, 1).getTime();
+    const P = { week: { fee: 0, n: 0, vol: 0 }, month: { fee: 0, n: 0, vol: 0 }, year: { fee: 0, n: 0, vol: 0 }, all: { fee: 0, n: 0, vol: 0 } };
+    const coins = {};
+    for (const f of S.hist) {
+      const fee = num(f.commission) || 0, size = num(f.size), price = num(f.price), t = Date.parse(f.trade_time);
+      if (!(size > 0) || !(price > 0) || !isFinite(t)) continue;
+      const vol = f.size_in_quote ? size : size * price, coin = String(f.product_id).split('-')[0];
+      for (const [k, from] of [['week', wk], ['month', mo], ['year', yr], ['all', 0]]) if (t >= from) { P[k].fee += fee; P[k].n++; P[k].vol += vol; }
+      const c = coins[coin] || (coins[coin] = { fee: 0, n: 0 }); c.fee += fee; c.n++;
+    }
+    let realized = 0, closedFees = 0;
+    for (const b of Object.values(S.book)) { realized += b.realized || 0; closedFees += b.closedFees || 0; }
+    return { P, coins: Object.entries(coins).sort((a, b) => b[1].fee - a[1].fee), realized, closedFees };
+  }
+  let feesKey = '';
+  function paintFees() {
+    const el = $('#lvFees'); if (!el) return;
+    if (!S.hist.length) { const h = `<p class="lv-mute">${S.histErr ? 'Couldn’t load your trade history for fees: ' + esc(S.histErr) : S.histAt ? 'No trades yet, so no fees.' : 'Adding up your fees…'}</p>`; if (el.innerHTML !== h) el.innerHTML = h; return; }
+    const F = feeStats(), P = F.P, fr = feeRate(), mk = num(S.fee && S.fee.maker_fee_rate);
+    const before = F.realized + F.closedFees;
+    const share = before > 0
+      ? `Fees took <b>${usd(F.closedFees, 2)}</b> of the <b>${usd(before, 2)}</b> your closed trades made before fees: <b>${Math.round(F.closedFees / before * 100)}%</b>. You kept <b class="${tone(F.realized)}">${signed(F.realized, 2)}</b>.`
+      : F.closedFees > 0 ? `Your closed trades were ${before < 0 ? `down ${usd(-before, 2)}` : 'even'} before fees, and fees added <b>${usd(F.closedFees, 2)}</b>, for a result of <b class="${tone(F.realized)}">${signed(F.realized, 2)}</b>.` : 'No closed trades yet, so no fees have come out of a result.';
+    const tile = (k, label) => `<div class="cl-fee-t"><span>${label}</span><b>${usd(P[k].fee, 2)}</b><em>${P[k].n} ${P[k].n === 1 ? 'trade' : 'trades'}${P[k].vol > 0 ? ` · ${(P[k].fee / P[k].vol * 100).toFixed(2)}% of ${usd(P[k].vol, 0)}` : ''}</em></div>`;
+    const h = `<div class="cl-fee-tiles">${tile('week', 'This week')}${tile('month', 'This month')}${tile('year', 'This year')}${tile('all', 'All time')}</div>
+      <p class="cl-fee-share">${share}</p>
+      <div class="cl-fee-cols">
+        <div><h3>By coin</h3><ul class="cl-fee-list">${F.coins.slice(0, 6).map(([c, v]) => `<li><button type="button" class="lv-coin" data-open="${esc(c)}"${kindAttr(c)}>${icon(c)}<b>${esc(c)}</b></button><span>${v.n} ${v.n === 1 ? 'trade' : 'trades'}</span><b>${usd(v.fee, 2)}</b></li>`).join('')}</ul></div>
+        <div><h3>Your next $100 trade</h3><ul class="cl-fee-list"><li><span>Market order, fills right away (${(fr * 100).toFixed(2)}%)</span><b>${usd(100 * fr, 2)}</b></li>${mk >= 0 && mk < 0.1 ? `<li><span>Limit order that waits (${(mk * 100).toFixed(2)}%)</span><b>${usd(100 * mk, 2)}</b></li>` : ''}<li><span>Buy and later sell at market</span><b>${usd(200 * fr, 2)}</b></li></ul></div>
+      </div>`;
+    if (h !== feesKey) { feesKey = h; el.innerHTML = h; }
   }
 
   function paintSummary() {
@@ -757,6 +800,7 @@
 
   /* ---------- Trade tab: coin header, candle chart, your position, order form ---------- */
   tradeEl.innerHTML = `<div class="td">
+    <button type="button" class="cl-back" id="tdBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Crypto</span></button>
     <section class="ap-card td-head" aria-label="Coin">
       <div class="td-pick">
         <span class="td-ic" id="tdIc"></span>
@@ -909,6 +953,7 @@
       const b = bidOf(c), a = askOf(c);
       if (isFinite(b)) set('tdBa', `${usd(b)} / ${usd(a)}`);
     }
+    const bk = $('#tdBack span'); if (bk) { const t = isS ? 'Stocks' : 'Crypto'; if (bk.textContent !== t) bk.textContent = t; }
     const ic = $('#tdIc'); if (ic && ic.dataset.c !== c) { ic.dataset.c = c; ic.innerHTML = icon(c); }
     const inp = $('#tdCoin'); if (inp && document.activeElement !== inp && inp.value !== c) inp.value = c;
   }
@@ -1682,6 +1727,7 @@
     const d = e.target; if (!d.matches || !d.matches('.lv-pc-more')) return;
     if (d.open) S.moreOpen.add(d.dataset.more); else S.moreOpen.delete(d.dataset.more);
   }, true);
+  $('#tdBack').addEventListener('click', () => { if (window.trShowTab) trShowTab(S.stock ? 'tab-stocks' : 'tab-markets', true); });
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-lv],button[data-side],[data-tf]');
     if (!b || !ours(b)) return;
