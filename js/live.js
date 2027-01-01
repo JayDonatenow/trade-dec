@@ -58,8 +58,13 @@
   const S = {
     uid: null, key: null, perms: null, accounts: [], prices: {}, products: {}, orders: [], fills: [], hist: [], histAt: 0, histErr: '',
     book: {}, fillPL: {}, moreOpen: new Set(), memo: {}, spark: {}, sparkAt: 0, fee: null, err: '', loaded: false, side: 'BUY', sellAll: false, unlock: false, view: 'loading',
-    coin: (read_('td-coin') || 'BTC').replace(/[^A-Z0-9]/g, '') || 'BTC', tf: GRAN[read_('td-tf')] ? read_('td-tf') : '1h', names: {}, info: {},
+    coin: (read_('td-coin') || 'BTC').replace(/[^A-Z0-9]/g, '') || 'BTC', tf: GRAN[read_('td-tf')] ? read_('td-tf') : '1h', names: {}, info: {}, hl: {}, stock: read_('td-kind') === 'stock',
   };
+  // the symbol on the Trade screen is a stock (SpaceX, Tesla…) rather than a coin
+  const stk = (c) => S.stock && c === S.coin;
+  // for links to a symbol from orders and fills: a known stock that isn't also a coin
+  const kindAttr = (c) => (window.TDStocks && TDStocks.isStock(c) && !S.names[c] ? ' data-kind="stock"' : '');
+  const stkQ = (c) => (stk(c) && window.TDStocks ? TDStocks.get(c) : null);
 
   /* ---------- Key storage: a locked browser key in IndexedDB, one per Trade Desk login ---------- */
   const idb = () => new Promise((res, rej) => {
@@ -297,17 +302,20 @@
     if (t && t.bid > 0) return t.bid;
     const p = S.prices[c + '-USD'];
     if (p && isFinite(p.bid)) return p.bid;
+    const q = stkQ(c); if (q) return q.price;
     return t ? t.price : NaN;
   }
   function askOf(c) {
     const t = window.TDStream && TDStream.get(c + '-USD', 90000);
     if (t && t.ask > 0) return t.ask;
     const p = S.prices[c + '-USD'];
-    return p && isFinite(p.ask) ? p.ask : NaN;
+    if (p && isFinite(p.ask)) return p.ask;
+    const q = stkQ(c); return q ? q.price : NaN;
   }
   function chOf(c) {
     const t = window.TDStream && TDStream.get(c + '-USD', 300000);
     if (t && t.open24 > 0) return (t.price / t.open24 - 1) * 100;
+    const q = stkQ(c); if (q && isFinite(q.change)) return q.change;
     const i = S.info[c];
     return i ? i.ch : NaN;
   }
@@ -360,7 +368,7 @@
         watchHoldings();
         loadSparks();
       }
-      await loadPrices([S.coin + '-USD']);
+      await loadPrices(S.stock ? [] : [S.coin + '-USD']);
       S.err = ''; S.loaded = true;
     } catch (e) {
       S.err = e.message;
@@ -545,11 +553,11 @@
       </section>
       <section class="ap-card" aria-labelledby="lvOrdT">
         <div class="ap-card-hd"><div><h2 id="lvOrdT">Open orders</h2><p class="ap-sub">Orders waiting on Coinbase. “If it fills” compares the sale, after the estimated fee, with what you paid.</p></div></div>
-        <div class="hm-scroll"><table class="ap-table"><thead><tr><th>Coin</th><th>Order</th><th class="num">Amount</th><th class="num">Price</th><th class="num">If it fills</th><th class="lv-hide-sm">Placed</th><th class="hm-go"><span class="tr-sr">Cancel</span></th></tr></thead><tbody id="lvOrd"></tbody></table></div>
+        <div id="lvOrd"></div>
       </section>
       <section class="ap-card" aria-labelledby="lvFillT">
         <div class="ap-card-hd"><div><h2 id="lvFillT">Recent fills</h2><p class="ap-sub">Your latest trades on Coinbase. “Result” is the gain or loss on a sale, from your average cost.</p></div></div>
-        <div class="hm-scroll"><table class="ap-table"><thead><tr><th>When</th><th>Coin</th><th>Side</th><th class="num">Amount</th><th class="num">Price</th><th class="num">Value</th><th class="num">Fee</th><th class="num">Result</th></tr></thead><tbody id="lvFill"></tbody></table></div>
+        <div class="hm-scroll"><table class="ap-table lv-fills"><thead><tr><th>When</th><th>Coin</th><th>Side</th><th class="num">Amount</th><th class="num">Price</th><th class="num">Value</th><th class="num">Fee</th><th class="num">Result</th></tr></thead><tbody id="lvFill"></tbody></table></div>
       </section>`;
     cardsKey = '';
     paintAlertBtn();
@@ -721,26 +729,29 @@
     if (p.kind === 'limit') return `<span class="${tone(p.atT)}">${signed(p.atT, 2)}</span>`;
     return `<span class="${tone(p.atS)}">${signed(p.atS, 2)}</span>`;
   }
-  function orderRows(list, cols = 7) {
-    return list.length ? list.map((o) => {
-      const d = describe(o);
-      return `<tr><td><button type="button" class="lv-coin" data-open="${esc(String(o.product_id).split('-')[0])}">${icon(String(o.product_id).split('-')[0])}<b>${esc(o.product_id)}</b></button></td>
-        <td><span class="lv-side ${o.side === 'SELL' ? 'dn' : 'up'}">${o.side === 'SELL' ? 'Sell' : 'Buy'}</span> ${esc(d.type)}</td>
-        <td class="num">${esc(d.amt)}</td><td class="num">${esc(d.price)}</td><td class="num">${ifFills(o)}</td><td class="lv-hide-sm">${esc(when(o.created_time))}</td>
-        <td class="hm-go"><button type="button" class="ap-btn ghost sm lv-x" data-lv="cancel" data-id="${esc(o.order_id)}">Cancel</button></td></tr>`;
-    }).join('') : `<tr><td colspan="${cols}" class="hm-wait">No open orders.</td></tr>`;
+  // the Trade tab's orders for one coin, as tidy rows that fit any screen
+  function orderList(list, c, all) {
+    if (!list.length) return `<p class="td-ord-none">${all ? 'No open orders. Limit orders and sell points you place show up here.' : `No open ${esc(c)} orders. Orders you place here show up in this list.`}</p>`;
+    return `<ul class="td-ords">${list.map((o) => {
+      const d = describe(o), coin = String(o.product_id).split('-')[0];
+      return `<li class="td-ord">
+        <div class="td-ord-main">${all ? `<button type="button" class="lv-coin" data-open="${esc(coin)}"${kindAttr(coin)}>${icon(coin)}<b>${esc(coin)}</b></button>` : ''}<span class="lv-side ${o.side === 'SELL' ? 'dn' : 'up'}">${o.side === 'SELL' ? 'Sell' : 'Buy'}</span><b>${esc(d.type)}</b><span class="td-ord-when">${esc(when(o.created_time))}</span></div>
+        <dl class="td-ord-dl"><div><dt>Amount</dt><dd>${esc(d.amt)}</dd></div><div><dt>Price</dt><dd>${esc(d.price)}</dd></div><div><dt>If it fills</dt><dd>${ifFills(o)}</dd></div></dl>
+        <button type="button" class="ap-btn ghost sm lv-x" data-lv="cancel" data-id="${esc(o.order_id)}">Cancel</button>
+      </li>`;
+    }).join('')}</ul>`;
   }
-  function paintOrders() { const el = $('#lvOrd'); if (el) el.innerHTML = orderRows(S.orders); }
+  function paintOrders() { const el = $('#lvOrd'); if (el) { const h = orderList(S.orders, '', true); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } } }
   function paintFills() {
     const el = $('#lvFill'); if (!el) return;
     el.innerHTML = S.fills.length ? S.fills.slice(0, 15).map((f) => {
       const size = num(f.size), price = num(f.price), coin = String(f.product_id).split('-')[0];
       const val = f.size_in_quote ? size : size * price, coins = f.size_in_quote ? size / price : size;
       const r = S.fillPL[f.trade_id || f.entry_id];
-      return `<tr><td>${esc(when(f.trade_time))}</td><td><button type="button" class="lv-coin" data-open="${esc(coin)}">${icon(coin)}<b>${esc(f.product_id)}</b></button></td>
-        <td><span class="lv-side ${f.side === 'SELL' ? 'dn' : 'up'}">${f.side === 'SELL' ? 'Sold' : 'Bought'}</span></td>
-        <td class="num">${qty(coins)}</td><td class="num">${usd(price)}</td><td class="num">${usd(val, 2)}</td><td class="num">${usd(num(f.commission), 2)}</td>
-        <td class="num">${f.side === 'SELL' && r !== undefined ? `<b class="${tone(r)}">${signed(r, 2)}</b>` : '<span class="lv-mute">—</span>'}</td></tr>`;
+      return `<tr><td class="lv-f-when">${esc(when(f.trade_time))}</td><td class="lv-f-coin"><button type="button" class="lv-coin" data-open="${esc(coin)}"${kindAttr(coin)}>${icon(coin)}<b>${esc(f.product_id)}</b></button></td>
+        <td class="lv-f-side"><span class="lv-side ${f.side === 'SELL' ? 'dn' : 'up'}">${f.side === 'SELL' ? 'Sold' : 'Bought'}</span></td>
+        <td class="num" data-l="Amount">${qty(coins)}</td><td class="num" data-l="Price">${usd(price)}</td><td class="num" data-l="Value">${usd(val, 2)}</td><td class="num" data-l="Fee">${usd(num(f.commission), 2)}</td>
+        <td class="num" data-l="Result">${f.side === 'SELL' && r !== undefined ? `<b class="${tone(r)}">${signed(r, 2)}</b>` : '<span class="lv-mute">—</span>'}</td></tr>`;
     }).join('') : `<tr><td colspan="8" class="hm-wait">No fills yet.</td></tr>`;
   }
 
@@ -830,20 +841,39 @@
   async function loadCandles(quiet) {
     if (!chart || !window.TDWeb) return;
     const id = ++candleReq, c = S.coin, tf = S.tf;
+    const isS = S.stock;
     if (!quiet) chart.set({ candles: [], gran: GRAN[tf], msg: `Loading the ${c} chart…` });
     try {
-      const r = await TDWeb.callTool('Coinbase', 'coinbase_products_candles', { product_id: c + '-USD', granularity: tf, limit: 300 });
+      let cs;
+      if (isS) cs = await TDStocks.chart(c, tf);
+      else {
+        const r = await TDWeb.callTool('Coinbase', 'coinbase_products_candles', { product_id: c + '-USD', granularity: tf, limit: 300 });
+        cs = (r.candles || []).map((k) => ({ t: +k.start * 1000, o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: +k.volume }));
+      }
       if (id !== candleReq) return;
-      const cs = (r.candles || []).map((k) => ({ t: +k.start * 1000, o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: +k.volume })).filter((k) => k.t > 0 && k.c > 0).sort((a, b) => a.t - b.t);
+      cs = cs.filter((k) => k.t > 0 && k.c > 0).sort((a, b) => a.t - b.t);
       candleAt = Date.now();
+      const day = cs.filter((k) => k.t >= Date.now() - 86400e3);
+      if (day.length && GRAN[tf] <= 3600 && !isS) S.hl[c] = { hi: Math.max(...day.map((k) => k.h)), lo: Math.min(...day.map((k) => k.l)) };
       linesKey = '';
-      chart.set({ candles: cs, gran: GRAN[tf], lines: chartLines(), msg: cs.length ? '' : `Coinbase has no ${c}-USD chart.` });
+      chart.set({ candles: cs, gran: GRAN[tf], lines: chartLines(), msg: cs.length ? '' : isS ? `No ${c} chart for this candle size yet.` : `Coinbase has no ${c}-USD chart.` });
       updateLines();
-    } catch {
-      if (id === candleReq && !quiet) chart.set({ candles: [], msg: `Couldn’t load the ${c} chart. Check the coin name and your internet connection.` });
+      if (c === S.coin) paintHead();
+    } catch (e) {
+      if (id === candleReq && !quiet) chart.set({ candles: [], msg: isS ? `Couldn’t load the ${c} chart. ${e.message}` : `Couldn’t load the ${c} chart. Check the coin name and your internet connection.` });
     }
   }
   async function loadInfo(c) {
+    if (stk(c)) {
+      try {
+        const q = (await TDStocks.quote([c]))[c];
+        if (!q) throw new Error();
+        S.info[c] = { name: q.name, price: q.price, ch: q.change, vol: q.volume * q.price };
+        S.names[c] = q.name; TDStocks.remember(c, q.name);
+        paintHead(); syncTicket(false);
+      } catch (e) { if (c === S.coin) { const n = $('#tdName'); if (n) n.textContent = e.message || 'Stock not found'; } }
+      return;
+    }
     if (!window.TDWeb) return;
     try {
       const p = await TDWeb.callTool('Coinbase', 'coinbase_products_get', { product_id: c + '-USD' });
@@ -856,15 +886,26 @@
     const c = S.coin, t = window.TDStream && TDStream.get(c + '-USD', 300000), i = S.info[c] || {};
     const px = t ? t.price : i.price, ch = chOf(c);
     const set = (id, v, cls) => { const el = $('#' + id); if (!el) return; if (el.textContent !== v) el.textContent = v; if (cls !== undefined) el.className = cls; };
-    set('tdName', S.names[c] || i.name || '');
+    set('tdName', (stk(c) ? 'Stock · ' : '') + (S.names[c] || i.name || (stk(c) ? TDStocks.name(c) : '')));
     set('tdPx', usd(px));
     set('tdCh', ch === ch && isFinite(ch) ? pctS(ch) + ' today' : '', tone(ch));
-    if (t) {
+    const isS = stk(c), hd = $('.td-head');
+    if (hd && hd.dataset.kind !== (isS ? 's' : 'c')) {
+      hd.dataset.kind = isS ? 's' : 'c';
+      const L = isS ? ['Day high', 'Day low', 'Traded today', 'Market'] : ['24h high', '24h low', '24h traded', 'Sell / buy price'];
+      hd.querySelectorAll('.td-stats dt').forEach((dt, i) => { dt.textContent = L[i]; });
+      hd.querySelectorAll('[data-al="new"], [data-lv="dip"]').forEach((b) => { b.hidden = isS; });
+    }
+    if (isS) {
+      const q = stkQ(c);
+      if (q) { set('tdHi', usd(q.high)); set('tdLo', usd(q.low)); set('tdVol', usd(q.volume * q.price, 0)); set('tdBa', TDStocks.hours(q).replace(' · ', ', ')); }
+    } else if (t) {
       set('tdHi', usd(t.high24)); set('tdLo', usd(t.low24));
       set('tdVol', usd(t.vol24 * t.price, 0));
       set('tdBa', `${usd(t.bid)} / ${usd(t.ask)}`);
     } else {
       if (isFinite(i.vol)) set('tdVol', usd(i.vol, 0));
+      const hl = S.hl[c]; if (hl) { set('tdHi', usd(hl.hi)); set('tdLo', usd(hl.lo)); }
       const b = bidOf(c), a = askOf(c);
       if (isFinite(b)) set('tdBa', `${usd(b)} / ${usd(a)}`);
     }
@@ -873,17 +914,19 @@
   }
 
   let unwatchCoin = null;
-  function setCoin(raw, { side, focus } = {}) {
+  function setCoin(raw, { side, focus, stock } = {}) {
     const c = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15);
     if (!c || CASH.has(c)) return;
     if (side) { S.side = side; }
-    const changed = c !== S.coin || !candleAt;
-    S.coin = c; store_('td-coin', c);
+    // a stock when asked for one, or a typed symbol that's a known stock and not a coin
+    const isS = !!window.TDStocks && (stock !== undefined ? !!stock : c === S.coin && (candleAt || S.stock) ? S.stock : TDStocks.isStock(c) && !topCoins.includes(c));
+    const changed = c !== S.coin || isS !== S.stock || !candleAt;
+    S.coin = c; S.stock = isS; store_('td-coin', c); store_('td-kind', isS ? 'stock' : 'coin');
     if (changed) {
       S.sellAll = false; S.unlock = false;
       const f = form(); if (f) f.elements.amt.value = '';
       if (unwatchCoin) unwatchCoin();
-      unwatchCoin = window.TDStream ? TDStream.watch([c + '-USD']) : null;
+      unwatchCoin = isS ? TDStocks.watch([c]) : window.TDStream ? TDStream.watch([c + '-USD']) : null;
       ['tdHi', 'tdLo', 'tdVol', 'tdBa', 'tdPx'].forEach((id) => { const el = $('#' + id); if (el) el.textContent = '—'; });
       linesKey = '';
       loadCandles(); loadInfo(c);
@@ -892,6 +935,13 @@
     paintHead(); paintSide(true); paintTradePos(); syncTicket();
     if (focus) { const f = form(); if (f) setTimeout(() => f.elements.amt.focus({ preventScroll: true }), 60); }
   }
+  // a fresh stock price: move the chart's last candle and the numbers
+  if (window.TDStocks) TDStocks.on((sym, q) => {
+    if (!stk(sym)) return;
+    if (chart && candleAt && q.open) chart.tick(q.price, Math.min(Date.now(), (q.time || 0) * 1000 || Date.now()));
+    paintHead(); syncTicket(false);
+    if (S.view === 'desk' && S.loaded && root.dataset.tab === 'tab-trade') paintTradePosLive();
+  });
 
   function paintTradePos() {
     const el = $('#tdPos'); if (!el) return;
@@ -906,7 +956,7 @@
     let top;
     if (h) {
       const p = position(h), br = p.plan.find((x) => x.kind === 'bracket');
-      top = `<div class="td-pos-hd"><h3>Your ${esc(c)} position</h3><span class="lv-chip ${tone(p.pl)}">${isFinite(p.pl) ? `${signed(p.pl, 2)} · ${pctS(p.plPct)}` : 'cost unknown'}</span></div>
+      top = `<div class="td-pos-hd"><div><h3>Your ${esc(c)} position</h3><p class="td-pos-sub">${p.closed ? `Closed ${esc(c)} trades: <b class="${tone(p.realized)}">${signed(p.realized, 2)}</b> from ${p.closed} ${p.closed === 1 ? 'sale' : 'sales'}` : `No closed ${esc(c)} trades yet`}</p></div><span class="lv-chip ${tone(p.pl)}">${isFinite(p.pl) ? `${signed(p.pl, 2)} · ${pctS(p.plPct)}` : 'cost unknown'}</span></div>
         <div class="td-pos-grid">
           <div><span>Amount</span><b>${qty(p.amt)} ${esc(c)}</b>${p.hold > 0 ? `<em>${qty(p.hold)} in orders</em>` : ''}</div>
           <div><span>Avg buy price</span><b>${usd(p.avg)}</b></div>
@@ -914,14 +964,13 @@
           <div><span>Worth now</span><b>${usd(p.worth, 2)}</b></div>
           <div><span>If you sold now</span><b class="${tone(p.pl)}">${signed(p.pl, 2)}</b><em>after ${(feeRate() * 100).toFixed(2)}% est. fee</em></div>
           ${p.known > 0 && isFinite(p.bid) ? `<div class="td-pos-fee"><span>Fees</span><b>${usd(p.buyFee + p.known * p.bid * p.fr, 2)}</b><em>${usd(p.buyFee, 2)} paid · about ${usd(p.known * p.bid * p.fr, 2)} to sell</em></div>` : ''}
-          <div><span>Closed on ${esc(c)}</span><b class="${tone(p.realized)}">${p.closed ? signed(p.realized, 2) : '—'}</b><em>${p.closed ? `${p.closed} ${p.closed === 1 ? 'sale' : 'sales'}` : 'no sales yet'}</em></div>
           ${br ? `<div><span>At target ${usd(br.target)}</span><b class="up">${signed(br.atT, 2)}</b></div><div><span>At stop ${usd(br.stop)}</span><b class="dn">${signed(br.atS, 2)}</b></div>` : ''}
         </div>
         ${p.partial ? `<p class="lv-pc-note">Cost known for ${qty(p.known)} of ${qty(p.amt)} ${esc(c)}; the rest came from outside your trade history.</p>` : ''}`;
     } else {
       top = `<div class="td-pos-hd"><h3>Your ${esc(c)} position</h3>${b && b.closedSells ? `<span class="lv-chip ${tone(b.realized)}">closed ${signed(b.realized, 2)}</span>` : ''}</div><p class="lv-mute">You don’t hold any ${esc(c)} right now.</p>`;
     }
-    el.innerHTML = top + `<h4>Open ${esc(c)} orders</h4><div class="hm-scroll"><table class="ap-table"><thead><tr><th>Coin</th><th>Order</th><th class="num">Amount</th><th class="num">Price</th><th class="num">If it fills</th><th class="lv-hide-sm">Placed</th><th class="hm-go"><span class="tr-sr">Cancel</span></th></tr></thead><tbody>${orderRows(ords)}</tbody></table></div>`;
+    el.innerHTML = top + `<h4>Open ${esc(c)} orders</h4>${orderList(ords, c)}`;
   }
 
   function paintSide(keep) {
@@ -951,7 +1000,8 @@
         <option value="limit">Limit: only at my price or better</option>
         <option value="bracket" data-sell>Target + stop: sell when up or down</option>
       </select></label>
-      <label class="ac-f" data-show="limit"><span>Limit price ($ per coin)</span><input name="limit" inputmode="decimal" placeholder="0.00"></label>
+      <p class="lv-note lv-hours" id="lvHours" hidden></p>
+      <label class="ac-f" data-show="limit"><span id="lvLimL">Limit price ($ per coin)</span><input name="limit" inputmode="decimal" placeholder="0.00"></label>
       <label class="ac-f"><span id="lvAmtL">Amount in dollars</span><input name="amt" inputmode="decimal" placeholder="10.00"></label>
       <div class="lv-pcts" role="group" aria-label="Quick amounts">${[25, 50, 75, 100].map((p) => `<button type="button" data-lv="pct" data-p="${p}">${p === 100 ? 'Max' : p + '%'}</button>`).join('')}</div>
       <p class="lv-avail" id="lvAvail"></p>
@@ -964,7 +1014,7 @@
       <p class="lv-note" id="lvBrk" data-show="bracket"></p>
       <p class="ac-msg" id="lvTkErr" hidden></p>
       <button class="ac-go" type="submit" id="lvGo">Preview order</button>
-      <p class="lv-fine">You’ll see Coinbase’s price and fee estimate first. Nothing is placed until you press Confirm.</p>
+      <p class="lv-fine" id="lvFine">You’ll see Coinbase’s price and fee estimate first. Nothing is placed until you press Confirm.</p>
     </form>`;
   }
 
@@ -984,14 +1034,15 @@
     const dl = $('#tdCoins'); if (!dl) return;
     const list = [...new Set([...holdings().map((a) => a.cur), ...topCoins])];
     const k = list.join(','); if (k === dlKey) return; dlKey = k;
-    dl.innerHTML = list.map((c) => `<option value="${esc(c)}">${esc(S.names[c] || '')}</option>`).join('');
+    dl.innerHTML = list.map((c) => `<option value="${esc(c)}">${esc(S.names[c] || '')}</option>`).join('')
+      + (window.TDStocks ? TDStocks.popular().filter((x) => !list.includes(x.s)).map((x) => `<option value="${esc(x.s)}">Stock: ${esc(x.name)}</option>`).join('') : '');
   }
 
   const form = () => $('#lvTk');
   const coinOf = () => S.coin;
   // pay with USD, or USDC when that's where the money is
   function quoteFor(side, amt) {
-    if (side === 'SELL') return 'USD';
+    if (side === 'SELL' || stk(S.coin)) return 'USD';
     return cash('USD') >= (amt || 0) || cash('USDC') < (amt || 0) ? 'USD' : 'USDC';
   }
   const holding = (c) => S.accounts.find((a) => a.cur === c);
@@ -1002,12 +1053,26 @@
     f.dataset.side = S.side;
     const type = f.elements.type;
     const brOpt = type.querySelector('[data-sell]');
-    brOpt.disabled = S.side !== 'SELL'; brOpt.hidden = S.side !== 'SELL';
-    if (S.side !== 'SELL' && type.value === 'bracket') type.value = 'market';
+    const isS = stk(S.coin);
+    brOpt.disabled = S.side !== 'SELL' || isS; brOpt.hidden = brOpt.disabled;
+    if (brOpt.disabled && type.value === 'bracket') type.value = 'market';
+    const hrs = $('#lvHours');
+    if (hrs) {
+      const q = stkQ(S.coin);
+      const txt = !isS ? '' : q && q.open === false
+        ? `${TDStocks.hours(q)}. Stock orders fill while the US market is open (9:30 am to 4 pm New York time, weekdays). A limit order placed now waits for the next session.`
+        : 'Stocks: buy from $1, in part shares. Coinbase fills stock orders while the US market is open.';
+      hrs.hidden = !txt; if (hrs.textContent !== txt) hrs.textContent = txt;
+      const fine = $('#lvFine'), ft = isS ? 'You’ll see an estimate from the last stock price first. Nothing is placed until you press Confirm.' : 'You’ll see Coinbase’s price and fee estimate first. Nothing is placed until you press Confirm.';
+      if (fine && fine.textContent !== ft) fine.textContent = ft;
+      const ll = $('#lvLimL'); if (ll) ll.textContent = isS ? 'Limit price ($ per share)' : 'Limit price ($ per coin)';
+    }
     for (const el of f.querySelectorAll('[data-show]')) el.hidden = el.dataset.show !== type.value;
     const c = coinOf(), bid = bidOf(c), ask = askOf(c), h = holding(c);
     const q = $('#lvQuote');
-    const qh = isFinite(bid) ? `<span><em>Sell price</em><b>${usd(bid)}</b></span><span><em>Buy price</em><b>${usd(isFinite(ask) ? ask : bid)}</b></span>` : `<span><em>${esc(c)}</em><b>Getting the price…</b></span>`;
+    const sq = stkQ(c);
+    const qh = sq ? `<span><em>Last price</em><b>${usd(sq.price)}</b></span><span><em>Market</em><b>${sq.open ? 'Open' : 'Closed'}</b></span>`
+      : isFinite(bid) ? `<span><em>Sell price</em><b>${usd(bid)}</b></span><span><em>Buy price</em><b>${usd(isFinite(ask) ? ask : bid)}</b></span>` : `<span><em>${esc(c)}</em><b>Getting the price…</b></span>`;
     if (q.innerHTML !== qh) q.innerHTML = qh;
     $('#lvAmtL').textContent = S.side === 'SELL' && S.sellAll ? 'Amount in dollars (selling all)' : 'Amount in dollars';
     $('#lvAvail').textContent = S.side === 'BUY'
@@ -1017,7 +1082,8 @@
     if (fl) {
       const fr = feeRate(), amt = num(f.elements.amt.value), t = type.value;
       let txt = '';
-      if (t === 'bracket') txt = `Fee: about ${(fr * 100).toFixed(2)}% of the sale, charged when it sells`;
+      if (stk(c)) txt = amt > 0 ? 'Fee: Coinbase shows any stock fee in the preview' : '';
+      else if (t === 'bracket') txt = `Fee: about ${(fr * 100).toFixed(2)}% of the sale, charged when it sells`;
       else if (amt > 0 && S.side === 'BUY') txt = t === 'market' ? `Fee: about ${usd(amt * fr / (1 + fr), 2)} (${(fr * 100).toFixed(2)}%), included in your ${usd(amt, 2)}` : `Fee: about ${usd(amt * fr, 2)} (${(fr * 100).toFixed(2)}%), on top of ${usd(amt, 2)}`;
       else if (amt > 0) txt = `Fee: about ${usd(amt * fr, 2)} (${(fr * 100).toFixed(2)}%) · you get about ${usd(amt * (1 - fr), 2)}`;
       fl.hidden = !txt; if (fl.textContent !== txt) fl.textContent = txt;
@@ -1098,9 +1164,10 @@
     const pid = c + '-' + quote;
     let prod;
     try { prod = await product(pid); } catch (e) { if (/not allowed|doesn.t trade|not found|invalid/i.test(e.message)) throw new Error(`Coinbase doesn’t trade ${pid}.`); throw e; }
-    if (prod.trading_disabled || prod.is_disabled || (prod.status && prod.status !== 'online')) throw new Error(`Trading in ${c} is paused on Coinbase right now.`);
+    const isS = stk(c);
+    if (prod.trading_disabled || prod.is_disabled || (!isS && prod.status && prod.status !== 'online')) throw new Error(`Trading in ${c} is paused on Coinbase right now.`);
     const bInc = prod.base_increment, qInc = prod.quote_increment, pInc = prod.price_increment || prod.quote_increment;
-    await loadPrices([c + '-USD']).catch(() => {});
+    if (isS) await TDStocks.quote([c]).catch(() => {}); else await loadPrices([c + '-USD']).catch(() => {});
     const p = { bid: bidOf(c), ask: askOf(c) };
     const cfg = {};
     let base, limit;
@@ -1110,6 +1177,7 @@
     }
     if (side === 'BUY') {
       if (!(amt > 0)) throw new Error('Enter how many dollars to spend.');
+      if (isS && amt < 1) throw new Error('The smallest stock order on Coinbase is $1.');
       if (amt > cash(quote) + 1e-9) throw new Error(`That’s more than your ${usd(cash(quote), 2)} ${quote} available.`);
       if (type === 'market') cfg.market_market_ioc = { quote_size: step(amt, qInc) };
       else { base = step(amt / limit, bInc); cfg.limit_limit_gtc = { base_size: base, limit_price: step(limit, pInc, 'near'), post_only: false }; }
@@ -1122,6 +1190,7 @@
         cfg.market_market_ioc = { base_size: base };
         return { product_id: pid, side, order_configuration: cfg, coin: c, quote, type, px: p, bInc, unlock: { ids: locked.map((o) => o.order_id), what: locked.map((o) => { const d = describe(o); return `${d.type.toLowerCase()} order (${d.price})`; }).join(', ') } };
       }
+      if (isS && !(h && h.avail > 0)) throw new Error(`Trade Desk can’t see any ${c} shares in your Coinbase. If you own ${c}, you can sell it in the Coinbase app.`);
       if (!h || !(h.avail > 0)) throw new Error(h && h.hold > 0 ? `All your ${c} is held by an open order. Press “Cancel that order and sell all”, or cancel the order first.` : `You don’t have any ${c} available to sell.`);
       if (type === 'bracket') {
         const b = bracketPlan();
@@ -1137,9 +1206,9 @@
       }
     }
     const size = cfg[Object.keys(cfg)[0]].base_size;
-    if (size !== undefined && !(num(size) > 0)) throw new Error('That amount is too small for this coin.');
+    if (size !== undefined && !(num(size) > 0)) throw new Error(isS ? 'That amount is too small for this stock.' : 'That amount is too small for this coin.');
     if (size !== undefined && num(prod.base_min_size) > 0 && num(size) < num(prod.base_min_size)) throw new Error(`That’s below Coinbase’s minimum of ${prod.base_min_size} ${c}.`);
-    return { product_id: pid, side, order_configuration: cfg, coin: c, quote, type, px: p };
+    return { product_id: pid, side, order_configuration: cfg, coin: c, quote, type, px: p, stock: isS };
   }
 
   /* ---------- Preview, then Confirm ---------- */
@@ -1152,7 +1221,9 @@
     errEl.hidden = true; go.disabled = true; go.textContent = 'Checking with Coinbase…';
     try {
       const o = await buildOrder();
-      const pv = await cb('POST', '/orders/preview', { body: { product_id: o.product_id, side: o.side, order_configuration: o.order_configuration } });
+      let pv;
+      try { pv = await cb('POST', '/orders/preview', { body: { product_id: o.product_id, side: o.side, order_configuration: o.order_configuration } }); }
+      catch (e) { if (!o.stock || e.auth) throw e; pv = { own: true }; }
       showPreview(o, pv);
     } catch (e) {
       errEl.textContent = e.message; errEl.hidden = false;
@@ -1166,6 +1237,13 @@
     const warn = (pv.warning || []).filter((w) => w && w !== 'UNKNOWN').map((w) => ({ BIG_ORDER: 'This is a large order compared to normal trading in this coin.', SMALL_ORDER: 'This is a very small order.' }[w] || plainReason(w)));
     const estPx = num(pv.est_average_filled_price) || (o.side === 'BUY' ? o.px.ask : o.px.bid);
     let fee = num(pv.commission_total), total = num(pv.order_total), qs = num(pv.quote_size), bs = num(pv.base_size);
+    if (pv.own) {
+      // no estimate from Coinbase (stocks): work it out from the last price; the fee shows after it fills
+      qs = c.quote_size ? num(c.quote_size) : num(c.base_size) * (o.type === 'limit' ? num(c.limit_price) : estPx);
+      bs = c.base_size ? num(c.base_size) : qs / estPx;
+      total = qs;
+    }
+    const U = o.stock ? ['share', 'shares'] : ['coin', 'coins'];
     if (o.unlock) { bs = num(c.base_size); if (!(qs > 0)) qs = bs * estPx; if (!(fee >= 0)) fee = qs * feeRate(); }
     const kind = o.dip ? 'Wait for a dip' : { market: 'Market (right now)', limit: 'Limit', bracket: 'Target + stop' }[o.type];
     const rows = [['Order', `${o.side === 'BUY' ? 'Buy' : 'Sell'} ${o.coin} · ${kind}`]];
@@ -1181,22 +1259,26 @@
         ['Stays open', 'until one side fills or you cancel it']);
     } else if (o.side === 'BUY') {
       rows.push([o.type === 'limit' ? 'Your price' : 'Est. price', usd(o.type === 'limit' ? num(c.limit_price) : estPx)],
-        ['You get about', `${qty(bs)} ${o.coin}`], ['Fee', usd(fee, 2)], ['You pay (incl. fee)', usd(isFinite(total) ? total : qs, 2)], ['Paid from', o.quote]);
+        ['You get about', o.stock ? `${qty(bs)} ${o.coin} ${bs === 1 ? U[0] : U[1]}` : `${qty(bs)} ${o.coin}`], ['Fee', pv.own ? 'shown by Coinbase after it fills' : usd(fee, 2)], [pv.own ? 'You pay' : 'You pay (incl. fee)', usd(isFinite(total) ? total : qs, 2)], ['Paid from', o.quote]);
     } else {
       const gross = isFinite(qs) ? qs : bs * estPx;
       rows.push(['Selling', `${qty(bs || num(c.base_size))} ${o.coin}`], [o.type === 'limit' ? 'Your price' : 'Est. price', usd(o.type === 'limit' ? num(c.limit_price) : estPx)],
-        ['Worth about', usd(gross, 2)], ['Fee', usd(fee, 2)], ['You get about', usd(gross - (fee || 0), 2)]);
+        ['Worth about', usd(gross, 2)], ['Fee', pv.own ? 'shown by Coinbase after it fills' : usd(fee, 2)], [pv.own ? 'You get about (before any fee)' : 'You get about', usd(gross - (fee || 0), 2)]);
       const b = S.book[o.coin];
       if (b && b.qty > 0) {
         const sold = bs || num(c.base_size), res = gross - (fee || 0) - (b.cost / b.qty) * Math.min(sold, b.qty);
         rows.push(['Result vs. what you paid', `${signed(res, 2)} (from your average buy price of ${usd(b.cost / b.qty)})`]);
       }
     }
-    if (o.type === 'limit') rows.push(['Stays open', o.dip ? `on Coinbase, even with Trade Desk closed, until the price drops that far${o.dip.exp ? `, you cancel it, or ${new Date(c.end_time).toLocaleDateString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} (then it cancels itself)` : ' or you cancel it'}. If it never drops that far, nothing is bought.` : 'until it fills at your price or you cancel it']);
+    if (o.stock) {
+      const q = TDStocks.get(o.coin);
+      rows.push(['Market', q ? TDStocks.hours(q) : 'US stock market hours']);
+      if (o.type === 'limit') rows.push(['Stays open', 'for the trading day, until it fills at your price or you cancel it']);
+    } else if (o.type === 'limit') rows.push(['Stays open', o.dip ? `on Coinbase, even with Trade Desk closed, until the price drops that far${o.dip.exp ? `, you cancel it, or ${new Date(c.end_time).toLocaleDateString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} (then it cancels itself)` : ' or you cancel it'}. If it never drops that far, nothing is bought.` : 'until it fills at your price or you cancel it']);
     dlg.innerHTML = `<form method="dialog" class="ac-box">
       <button class="ac-x" value="no" aria-label="Close">×</button>
       <h2>Check your order</h2>
-      <p class="ac-sub">This is a real order on your Coinbase account. Estimates come from Coinbase; the final price can differ a little.</p>
+      <p class="ac-sub">This is a real order on your Coinbase account. ${pv.own ? 'Coinbase doesn’t give estimates for stock orders, so these numbers come from the last stock price; the final price can differ.' : 'Estimates come from Coinbase; the final price can differ a little.'}</p>
       <dl class="lv-pv">${rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
       ${warn.length ? `<p class="lv-note">${warn.map(esc).join(' ')}</p>` : ''}
       ${o.unlock ? `<p class="lv-note">Your automatic sell points for ${esc(o.coin)} go away when the order is cancelled. If the sale then fails, your ${esc(o.coin)} stays in your account without them.</p>` : ''}
@@ -1691,13 +1773,13 @@
   function paintTradePosLive() { if (Date.now() - posAt > 2000) { posAt = Date.now(); paintTradePos(); } }
 
   /* ---------- Start ---------- */
-  function open(sym, side) {
-    setCoin(sym, { side: side || undefined, focus: !!side && S.view === 'desk' });
+  function open(sym, side, opts = {}) {
+    setCoin(sym, { side: side || undefined, focus: !!side && S.view === 'desk', stock: opts.stock === undefined ? false : !!opts.stock });
     if (window.trShowTab) window.trShowTab('tab-trade', true);
   }
   window.TDLive = {
     forgetAll: () => dropAll().catch(() => {}), open,
-    coin: () => S.coin,
+    coin: () => S.coin, isStock: () => S.stock,
     price: (c) => bidOf(c),
     // what you hold of a coin and what it cost (for "I'm up / down $X" alerts); null when unknown
     pos: (c) => { const h = holding(c); if (!h || !S.loaded) return null; const p = position(h); return p.known > 0 && isFinite(p.cost) ? { qty: p.known, cost: p.cost, fee: feeRate(), bid: p.bid, pl: p.pl } : null; },

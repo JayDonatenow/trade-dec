@@ -915,7 +915,7 @@ function rsiOf(a,n){const o=new Array(a.length).fill(null);let g=0,l=0;for(let i
 function chartExtras(all,arr,si,x,y,P){
   const IND=state.ind||{},secMs=(replaying()?300:TF[tf])*1000,xt=t=>x((t-arr[0].t)/secMs);let s='';
   const path=(vals,col,w)=>{let d='';vals.forEach((v,i)=>{if(v==null||!isFinite(v))return;d+=(d?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)});return d?`<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`:''};
-  s+=`<defs><clipPath id="pdClip"><rect x="${P.L}" y="${P.T}" width="${P.R-P.L}" height="${P.PB-P.T}"/></clipPath></defs><g clip-path="url(#pdClip)">`;
+  s+=`<defs><clipPath id="pdClip"><rect x="${P.L}" y="${P.T}" width="${Math.max(0,P.R-P.L)}" height="${Math.max(0,P.PB-P.T)}"/></clipPath></defs><g clip-path="url(#pdClip)">`;
   if(IND.ma20)s+=path(sma(all,20).slice(si,si+arr.length),'var(--ma1)',1.6);
   if(IND.ma50)s+=path(sma(all,50).slice(si,si+arr.length),'var(--ma2)',1.6);
   const dr=((state.draw||{})[sel]||[]);
@@ -927,7 +927,7 @@ function chartExtras(all,arr,si,x,y,P){
   s+='</g>';
   if(IND.rsi){const r=rsiOf(all,14).slice(si,si+arr.length),ry=v=>P.RB-(P.RB-P.RT)*v/100,lastR=[...r].reverse().find(v=>v!=null);let d='';
     r.forEach((v,i)=>{if(v==null)return;d+=(d?'L':'M')+x(i).toFixed(1)+' '+ry(v).toFixed(1)});
-    s+=`<rect x="${P.L}" y="${P.RT}" width="${P.R-P.L}" height="${P.RB-P.RT}" fill="var(--rsibg)"/><rect x="${P.L}" y="${ry(70)}" width="${P.R-P.L}" height="${ry(30)-ry(70)}" fill="var(--rsiband)"/>`+
+    s+=`<rect x="${P.L}" y="${P.RT}" width="${Math.max(0,P.R-P.L)}" height="${Math.max(0,P.RB-P.RT)}" fill="var(--rsibg)"/><rect x="${P.L}" y="${ry(70)}" width="${Math.max(0,P.R-P.L)}" height="${Math.max(0,ry(30)-ry(70))}" fill="var(--rsiband)"/>`+
       [30,70].map(v=>`<line x1="${P.L}" x2="${P.R}" y1="${ry(v)}" y2="${ry(v)}" stroke="var(--grid)" stroke-dasharray="3 4"/><text x="${P.R+6}" y="${ry(v)+4}" font-size="11" fill="var(--mut)">${v}</text>`).join('')+
       (d?`<path d="${d}" fill="none" stroke="var(--rsi)" stroke-width="1.5"/>`:'')+`<text x="${P.L+6}" y="${P.RB-6}" font-size="11" font-weight="700" fill="var(--rsi)">RSI 14 ${lastR!=null?lastR.toFixed(0):''}</text>`}
   return s;

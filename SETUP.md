@@ -17,6 +17,21 @@ its own notification signing key the first time it runs.
 On iPhone and iPad, notifications only work after adding Trade Desk to the Home Screen
 (Share → Add to Home Screen) and opening it from there (iOS 16.4 or newer).
 
+## 1b. Turn on stocks (about 2 minutes)
+
+Stock prices and charts (SpaceX, Tesla, Apple…) come through a small Supabase function, because
+Coinbase's free public price data only covers crypto.
+
+1. Supabase → **Edge Functions → Deploy a new function → Via editor**. Name it `stocks`, paste everything
+   from `supabase/functions/stocks/index.ts`, and click **Deploy**.
+2. Open the `stocks` function's **Settings** and turn **off** "Verify JWT with legacy secret". Save.
+3. Open Trade Desk → **Markets → Stocks**. You should see SpaceX and other stocks with prices.
+
+No keys or secrets are needed: it only reads public stock prices. The prices come from Yahoo Finance's
+free data, which can be a little delayed and isn't an official feed. Stock orders themselves go to your
+Coinbase account like crypto orders. If you use your own domain later, add it to `SITE_ORIGINS` at the
+top of the function and deploy it again.
+
 ## 2. Your own domain (about $10–15 a year)
 
 1. Buy a domain from any registrar (for example Cloudflare, Porkbun or Namecheap).
