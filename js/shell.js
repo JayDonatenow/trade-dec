@@ -36,7 +36,7 @@
     const g = e.target.closest('[data-goto]');
     if (g) { e.preventDefault(); trShowTab(g.dataset.goto, true); return; }
     const o = e.target.closest('[data-open]');
-    if (o) { e.preventDefault(); openCoin(o.dataset.open); return; }
+    if (o) { e.preventDefault(); openCoin(o.dataset.open, o.dataset.kind === 'stock'); return; }
     const pr = e.target.closest('[data-practice]');
     if (pr) { e.preventDefault(); practice(pr.dataset.practice); }
   });
@@ -49,9 +49,9 @@
   addEventListener('hashchange', fromHash);
 
   /* ---------- Open a coin: its chart on Trade (or Practice) ---------- */
-  function openCoin(sym) {
-    if (window.TDLive && window.TDLive.open) window.TDLive.open(sym);
-    else practice(sym);
+  function openCoin(sym, stock) {
+    if (window.TDLive && window.TDLive.open) window.TDLive.open(sym, undefined, { stock: !!stock });
+    else if (!stock) practice(sym);
   }
   async function practice(sym) {
     trShowTab('tab-practice', true);
@@ -80,25 +80,56 @@
 
   /* ---------- Coin search (top bar) ---------- */
   const sIn = $('#gSearch'), sOut = $('#gResults');
-  let sHits = [], sSel = 0;
+  let sHits = [], sSel = 0, cHits = [], kHits = [], sQ = '', sTimer = 0, sWait = false;
+  const STK = () => window.TDStocks;
   async function search() {
     const q = sIn.value.trim().toLowerCase();
+    sQ = q;
     if (!q) { closeSearch(); return; }
     let list = [];
-    try { list = await allCoins(); } catch { sOut.innerHTML = '<p class="ap-r-none">Couldn’t load coins. Check your internet connection.</p>'; sOut.hidden = false; return; }
-    sHits = list.filter((r) => r.s.toLowerCase().startsWith(q) || r.name.toLowerCase().includes(q))
+    try { list = await allCoins(); } catch { list = []; }
+    if (sQ !== q) return;
+    cHits = list.filter((r) => r.s.toLowerCase().startsWith(q) || r.name.toLowerCase().includes(q))
       .sort((a, b) => (b.s.toLowerCase() === q) - (a.s.toLowerCase() === q) || (b.s.toLowerCase().startsWith(q)) - (a.s.toLowerCase().startsWith(q)) || b.vol - a.vol)
-      .slice(0, 8);
-    sSel = 0;
-    sOut.innerHTML = sHits.length ? sHits.map((r, i) => {
-      const l = live(r);
+      .slice(0, 6);
+    // stocks: well-known ones right away, then anything the stock search finds
+    const quick = STK() ? STK().popular().filter((x) => x.s.toLowerCase().startsWith(q) || x.name.toLowerCase().includes(q)) : [];
+    kHits = quick.slice(0, 4);
+    sSel = 0; sWait = !!(STK() && STK().ready);
+    drawSearch();
+    clearTimeout(sTimer);
+    if (sWait) sTimer = setTimeout(async () => {
+      let more = [];
+      try { more = await STK().search(q); } catch {}
+      if (sQ !== q) return;
+      const seen = new Set(quick.map((x) => x.s));
+      kHits = [...quick, ...more.filter((x) => !seen.has(x.s))].slice(0, 5);
+      sWait = false; drawSearch();
+      if (kHits.length) STK().quote(kHits.map((x) => x.s)).then(() => { if (sQ === q) drawSearch(); }).catch(() => {});
+    }, 250);
+  }
+  function drawSearch() {
+    sHits = [...cHits.map((r) => ({ ...r, kind: 'coin' })), ...kHits.map((r) => ({ ...r, kind: 'stock' }))];
+    if (sSel >= sHits.length) sSel = 0;
+    const row = (r, i) => {
+      let p = '';
+      if (r.kind === 'coin') { const l = live(r); p = `${px(l.p)}<em class="${l.ch >= 0 ? 'up' : 'dn'}">${pct(l.ch)}</em>`; }
+      else { const k = STK() && STK().get(r.s); p = k ? `${px(k.price)}<em class="${k.change >= 0 ? 'up' : 'dn'}">${pct(k.change)}</em>` : '<em class="ap-r-tag">Stock</em>'; }
       return `<button type="button" role="option" class="ap-r${i === sSel ? ' on' : ''}" data-i="${i}" aria-selected="${i === sSel}">
         <span class="ap-r-c"><b>${esc(r.s)}</b><span>${esc(r.name)}</span></span>
-        <span class="ap-r-p">${px(l.p)}<em class="${l.ch >= 0 ? 'up' : 'dn'}">${pct(l.ch)}</em></span></button>`;
-    }).join('') : `<p class="ap-r-none">No coin matches “${esc(sIn.value.trim())}”.</p>`;
+        <span class="ap-r-p">${p}</span></button>`;
+    };
+    const nc = cHits.length;
+    sOut.innerHTML = (nc ? `<p class="ap-r-h">Crypto</p>${sHits.slice(0, nc).map(row).join('')}` : '')
+      + (kHits.length ? `<p class="ap-r-h">Stocks</p>${sHits.slice(nc).map((r, j) => row(r, nc + j)).join('')}` : '')
+      + (!sHits.length ? `<p class="ap-r-none">${sWait ? 'Searching…' : `Nothing matches “${esc(sIn.value.trim())}”.`}</p>` : '');
     sOut.hidden = false; sIn.setAttribute('aria-expanded', 'true');
   }
-  function pick(i) { const r = sHits[i]; if (!r) return; sIn.value = ''; closeSearch(); sIn.blur(); openCoin(r.s); }
+  function pick(i) {
+    const r = sHits[i]; if (!r) return;
+    if (r.kind === 'stock' && STK()) STK().remember(r.s, r.name);
+    sIn.value = ''; closeSearch(); sIn.blur(); openCoin(r.s, r.kind === 'stock');
+  }
   function closeSearch() { sOut.hidden = true; sIn.setAttribute('aria-expanded', 'false'); }
   sIn.addEventListener('input', search);
   sIn.addEventListener('focus', () => { if (sIn.value.trim()) search(); allCoins().catch(() => {}); });
@@ -272,15 +303,15 @@
   const MK = { sort: 'vol', q: '', n: 50, unwatch: null, built: false };
   const mk = $('#mkApp');
   function mkShell() {
-    mk.innerHTML = `<div class="ap-head"><div><h1>Markets</h1><p class="ap-sub">Every coin you can trade on Coinbase in US dollars. Prices update live. Tap a coin for its chart.</p></div></div>
+    mk.innerHTML = `<div class="ap-head"><div><h1>Markets</h1><p class="ap-sub" id="mkSub">Every coin you can trade on Coinbase in US dollars. Prices update live. Tap a coin for its chart.</p></div></div>
       <div class="ap-card">
         <div class="mk-tools">
           <label class="mk-q">${'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'}<input type="search" id="mkQ" placeholder="Filter by name or symbol" autocomplete="off" spellcheck="false" aria-label="Filter coins"></label>
           <div class="ap-seg" role="group" aria-label="Sort">
-            <button type="button" data-sort="vol" aria-pressed="true">Most traded</button><button type="button" data-sort="up" aria-pressed="false">Top gainers</button><button type="button" data-sort="dn" aria-pressed="false">Top losers</button><button type="button" data-sort="az" aria-pressed="false">A–Z</button>
+            <button type="button" data-sort="vol" aria-pressed="true">Most traded</button><button type="button" data-sort="up" aria-pressed="false">Top gainers</button><button type="button" data-sort="dn" aria-pressed="false">Top losers</button><button type="button" data-sort="az" aria-pressed="false">A–Z</button><button type="button" data-sort="stocks" aria-pressed="false">Stocks</button>
           </div>
         </div>
-        <div class="hm-scroll"><table class="hm-table mk-table"><thead><tr><th class="hm-n">#</th><th>Coin</th><th class="num">Price</th><th class="num">24h</th><th class="num hm-vol">24h traded</th><th class="hm-go"><span class="tr-sr">Actions</span></th></tr></thead><tbody id="mkBody"><tr><td colspan="6" class="hm-wait">Loading every coin…</td></tr></tbody></table></div>
+        <div class="hm-scroll"><table class="hm-table mk-table"><thead><tr><th class="hm-n">#</th><th id="mkH1">Coin</th><th class="num">Price</th><th class="num" id="mkH2">24h</th><th class="num hm-vol" id="mkH3">24h traded</th><th class="hm-go"><span class="tr-sr">Actions</span></th></tr></thead><tbody id="mkBody"><tr><td colspan="6" class="hm-wait">Loading every coin…</td></tr></tbody></table></div>
         <div class="mk-more" id="mkMore"></div>
       </div>`;
     MK.built = true;
@@ -292,14 +323,53 @@
       mkRender();
     });
     $('#mkMore').addEventListener('click', (e) => { if (e.target.closest('button')) { MK.n += 50; mkRender(); } });
-    $('#mkBody').addEventListener('click', (e) => { if (e.target.closest('button')) return; const r = e.target.closest('tr[data-sym]'); if (r) openCoin(r.dataset.sym); });
+    $('#mkBody').addEventListener('click', (e) => { if (e.target.closest('button')) return; const r = e.target.closest('tr[data-sym]'); if (r) openCoin(r.dataset.sym, r.dataset.kind === 'stock'); });
   }
   let mkRows = [];
   async function mkShow() {
     if (!MK.built) mkShell();
+    if (MK.sort === 'stocks') { mkStocks(); return; }
     try { await allCoins(); mkRender(); } catch { $('#mkBody').innerHTML = '<tr><td colspan="6" class="hm-wait">Couldn’t load coins. Check your internet connection.</td></tr>'; }
   }
+  function mkHead(stocks) {
+    const t = stocks ? ['Stock', 'Today', 'Traded today'] : ['Coin', '24h', '24h traded'];
+    ['mkH1', 'mkH2', 'mkH3'].forEach((id, i) => { const el = $('#' + id); if (el) el.textContent = t[i]; });
+    const sub = $('#mkSub');
+    if (sub) sub.textContent = stocks ? 'Popular stocks and funds you can buy on Coinbase, from $1 in part shares. Search at the top for any other US stock. Tap one for its chart.' : 'Every coin you can trade on Coinbase in US dollars. Prices update live. Tap a coin for its chart.';
+    const q = $('#mkQ'); if (q) q.placeholder = stocks ? 'Filter or search stocks' : 'Filter by name or symbol';
+  }
+  let mkStk = 0;
+  async function mkStocks() {
+    const T = window.TDStocks, body = $('#mkBody'), id = ++mkStk;
+    mkHead(true);
+    if (MK.unwatch) { MK.unwatch(); MK.unwatch = null; }
+    if (!T || !T.ready) { body.innerHTML = '<tr><td colspan="6" class="hm-wait">Stock prices aren’t set up yet.</td></tr>'; $('#mkMore').innerHTML = ''; return; }
+    let list = T.popular();
+    if (MK.q) {
+      const q = MK.q, hit = list.filter((r) => r.s.toLowerCase().startsWith(q) || r.name.toLowerCase().includes(q));
+      let more = []; try { more = await T.search(q); } catch {}
+      if (id !== mkStk) return;
+      const seen = new Set(hit.map((r) => r.s));
+      list = [...hit, ...more.filter((r) => !seen.has(r.s))];
+    }
+    const row = (r, i) => { const k = T.get(r.s); return `<tr data-sym="${esc(r.s)}" data-kind="stock" tabindex="0">
+      <td class="hm-n">${i + 1}</td><td><span class="hm-coin"><b>${esc(r.s)}</b><span>${esc(r.name)}</span></span></td>
+      <td class="num"><span class="hm-px" data-mks="${esc(r.s)}">${k ? px(k.price) : '—'}</span></td><td class="num ${k && k.change >= 0 ? 'up' : 'dn'}" data-mksc="${esc(r.s)}">${k ? pct(k.change) : '—'}</td>
+      <td class="num hm-vol">${k ? big(k.volume * k.price) : '—'}</td>
+      <td class="hm-go"><span class="hm-acts"><button type="button" class="hm-btn" data-open="${esc(r.s)}" data-kind="stock">Trade</button></span></td></tr>`; };
+    const draw = () => { if (id === mkStk && MK.sort === 'stocks') body.innerHTML = list.length ? list.map(row).join('') : `<tr><td colspan="6" class="hm-wait">No stock matches “${esc(MK.q)}”.</td></tr>`; };
+    draw();
+    const k0 = list[0] && T.get(list[0].s);
+    $('#mkMore').innerHTML = `<span>${k0 ? T.hours(k0) + ' · ' : ''}Stock prices from Yahoo Finance, can be a little delayed. Practice is crypto only for now.</span>`;
+    if (MK.unS) MK.unS();
+    MK.unS = list.length ? T.watch(list.slice(0, 25).map((r) => r.s)) : null;
+    try { await T.quote(list.slice(0, 25).map((r) => r.s)); draw(); const k = list[0] && T.get(list[0].s); if (k && id === mkStk) $('#mkMore').innerHTML = `<span>${T.hours(k)} · Stock prices from Yahoo Finance, can be a little delayed. Practice is crypto only for now.</span>`; }
+    catch (e) { if (id === mkStk && MK.sort === 'stocks') body.innerHTML = `<tr><td colspan="6" class="hm-wait">${esc(e.message)}</td></tr>`; }
+  }
   function mkRender() {
+    if (MK.sort === 'stocks') { mkStocks(); return; }
+    if (MK.unS) { MK.unS(); MK.unS = null; }
+    mkHead(false);
     if (!ALL) return;
     let list = ALL.filter((r) => !MK.q || r.s.toLowerCase().includes(MK.q) || r.name.toLowerCase().includes(MK.q)).map((r) => ({ ...r, ...live(r), vol: r.vol }));
     if (MK.sort === 'up') list.sort((a, b) => b.ch - a.ch); else if (MK.sort === 'dn') list.sort((a, b) => a.ch - b.ch); else if (MK.sort === 'az') list.sort((a, b) => a.s.localeCompare(b.s)); else list.sort((a, b) => b.vol - a.vol);
@@ -314,7 +384,18 @@
     if (MK.unwatch) MK.unwatch();
     MK.unwatch = window.TDStream ? TDStream.watch(mkRows.map((r) => r.s + '-USD')) : null;
   }
-  document.addEventListener('td:tab', (e) => { if (e.detail !== 'tab-markets' && MK.unwatch) { MK.unwatch(); MK.unwatch = null; } });
+  document.addEventListener('td:tab', (e) => {
+    if (e.detail === 'tab-markets') return;
+    if (MK.unwatch) { MK.unwatch(); MK.unwatch = null; }
+    if (MK.unS) { MK.unS(); MK.unS = null; }
+  });
+  // fresh stock prices on the Markets list
+  if (window.TDStocks) TDStocks.on((sym, k) => {
+    if (root.dataset.tab !== 'tab-markets' || MK.sort !== 'stocks') return;
+    const pe = mk.querySelector(`[data-mks="${sym}"]`), ce = mk.querySelector(`[data-mksc="${sym}"]`);
+    if (pe) pe.textContent = px(k.price);
+    if (ce) { ce.textContent = pct(k.change); ce.className = 'num ' + (k.change >= 0 ? 'up' : 'dn'); }
+  });
 
   /* ---------- Live ticks: repaint just the numbers that changed ---------- */
   let tapeDue = false;
