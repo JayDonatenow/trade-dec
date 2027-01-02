@@ -283,8 +283,8 @@
   .tr-out-row, .tr-plan, .tr-note, .tr-todo { border-radius: 8px; }
   .tr-note { border-left-color: #3a4452; background: var(--color-panel-2); }
   .tr-todo { border-left-color: var(--tr-accent); background: var(--color-panel-2); }
-  .tr-tabs a.on { color: #ffd6d6; background: rgba(255, 59, 59, .16); box-shadow: inset 0 0 0 1px rgba(255, 59, 59, .4); }
-  .tr-tf button[aria-pressed="true"] { color: #ffd6d6; background: rgba(255, 59, 59, .2); }
+  .tr-tabs a.on { color: #dbe6ff; background: rgba(91, 141, 239, .16); box-shadow: inset 0 0 0 1px rgba(91, 141, 239, .4); }
+  .tr-tf button[aria-pressed="true"] { color: #dbe6ff; background: rgba(91, 141, 239, .2); }
   .tr-btn { background: var(--tr-accent); border-color: var(--tr-accent); }
   .tr-btn:hover:not(:disabled) { background: #6f9cf3; border-color: #6f9cf3; }
   .tr-gridline { stroke-dasharray: 2 4; }

@@ -127,7 +127,7 @@
 /* ---------- Stocks ---------- */
 .tr .ap-r-h { margin: 6px 10px 2px; font: 600 10.5px var(--font-anthropic-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--tr-dim); }
 .tr .ap-r-h:first-child { margin-top: 2px; }
-.tr .ap-r-p em.ap-r-tag { padding: 2px 7px; border-radius: 99px; background: rgba(255, 59, 59, .14); color: var(--tr-accent-hi); font-size: 11px; }
+.tr .ap-r-p em.ap-r-tag { padding: 2px 7px; border-radius: 99px; background: rgba(79, 140, 255, .14); color: var(--tr-accent-hi); font-size: 11px; }
 .tr .lv-hours { margin: -2px 0 10px; }
 .tr .td-head[data-kind="s"] #tdBa { font-size: 13px; font-weight: 600; }
 .tr .td-act[hidden] { display: none; }
