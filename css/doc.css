@@ -1,9 +1,9 @@
 /* Plain document pages: Terms, Privacy, Risk notice, key guide. */
-:root { --bg: #0a0d12; --panel: #11151c; --line: #222a36; --fg: #e7ecf3; --mut: #94a0b2; --dim: #6b7585; --acc: #ff3b3b; --up: #1fc77e; --dn: #f0616d; --warn: #f2b84b; }
+:root { --bg: #0a0d12; --panel: #11151c; --line: #222a36; --fg: #e7ecf3; --mut: #94a0b2; --dim: #6b7585; --acc: #4f8cff; --up: #1fc77e; --dn: #f0616d; --warn: #f2b84b; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.65 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
-a { color: #ff7b7b; }
+a { color: #7aa7ff; }
 .dc-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px max(20px, calc(50% - 420px)); background: rgba(10, 13, 18, .88); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
 .dc-brand { display: flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; font-weight: 700; letter-spacing: -.01em; }
 .dc-brand img { width: 28px; height: 28px; border-radius: 7px; }
@@ -29,7 +29,7 @@ th { color: var(--mut); font-weight: 600; font-size: 12.5px; text-transform: upp
 .dc-foot a:hover { color: var(--fg); }
 /* key guide */
 .kg-step { display: grid; grid-template-columns: 44px 1fr; gap: 6px 16px; margin: 0 0 26px; }
-.kg-n { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 59, 59, .14); color: #9bbcff; font-weight: 700; }
+.kg-n { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(79, 140, 255, .14); color: #9bbcff; font-weight: 700; }
 .kg-step h2 { margin: 4px 0 6px; font-size: 18px; }
 .kg-step p { margin: 0 0 10px; }
 .kg-fig { margin: 10px 0 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 16px; font-size: 13.5px; }
