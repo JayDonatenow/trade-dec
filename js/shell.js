@@ -15,19 +15,23 @@
   const tabs = [...document.querySelectorAll('.tr-tabs a[data-tab]')];
   const panels = [...document.querySelectorAll('.tr-panel')];
   const dock = $('.up-dock');
-  const TITLES = { 'tab-home': 'Home', 'tab-trade': 'Trade', 'tab-markets': 'Markets', 'tab-practice': 'Practice', 'tab-school': 'School' };
+  const TITLES = { 'tab-home': 'Home', 'tab-trade': 'Trade', 'tab-markets': 'Crypto', 'tab-stocks': 'Stocks', 'tab-practice': 'Practice', 'tab-school': 'School' };
+  // the chart screen belongs to the Crypto or Stocks tab, whichever it was opened from
+  const navOf = (id) => (id === 'tab-trade' ? (window.TDLive && TDLive.isStock && TDLive.isStock() ? 'tab-stocks' : 'tab-markets') : id);
   window.trShowTab = (id, scroll) => {
     const p = document.getElementById(id);
     if (!p || !p.classList.contains('tr-panel')) return;
     for (const x of panels) x.hidden = x !== p;
-    for (const a of tabs) { const on = a.dataset.tab === id; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }
-    for (const b of dock.querySelectorAll('[data-go]')) { const on = b.dataset.go === id; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+    const nv = navOf(id);
+    for (const a of tabs) { const on = a.dataset.tab === nv; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }
+    for (const b of dock.querySelectorAll('[data-go]')) { const on = b.dataset.go === nv; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
     root.dataset.tab = id;
     document.title = `${TITLES[id] || 'Trade Desk'} · Trade Desk`;
     if (location.hash.slice(1) !== id) { try { history.replaceState(null, '', id === 'tab-home' ? location.pathname : '#' + id); } catch {} }
     if (scroll) window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
     if (id === 'tab-home') homeTick();
     if (id === 'tab-markets') mkShow();
+    if (id === 'tab-stocks') skShow();
     document.dispatchEvent(new CustomEvent('td:tab', { detail: id }));
   };
   for (const a of tabs) a.addEventListener('click', (e) => { e.preventDefault(); trShowTab(a.dataset.tab, true); });
@@ -303,12 +307,12 @@
   const MK = { sort: 'vol', q: '', n: 50, unwatch: null, built: false };
   const mk = $('#mkApp');
   function mkShell() {
-    mk.innerHTML = `<div class="ap-head"><div><h1>Markets</h1><p class="ap-sub" id="mkSub">Every coin you can trade on Coinbase in US dollars. Prices update live. Tap a coin for its chart.</p></div></div>
+    mk.innerHTML = `<div class="ap-head"><div><h1>Crypto</h1><p class="ap-sub" id="mkSub">Every coin you can trade on Coinbase in US dollars. Prices update live. Tap a coin for its chart.</p></div></div>
       <div class="ap-card">
         <div class="mk-tools">
           <label class="mk-q">${'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'}<input type="search" id="mkQ" placeholder="Filter by name or symbol" autocomplete="off" spellcheck="false" aria-label="Filter coins"></label>
           <div class="ap-seg" role="group" aria-label="Sort">
-            <button type="button" data-sort="vol" aria-pressed="true">Most traded</button><button type="button" data-sort="up" aria-pressed="false">Top gainers</button><button type="button" data-sort="dn" aria-pressed="false">Top losers</button><button type="button" data-sort="az" aria-pressed="false">A–Z</button><button type="button" data-sort="stocks" aria-pressed="false">Stocks</button>
+            <button type="button" data-sort="vol" aria-pressed="true">Most traded</button><button type="button" data-sort="up" aria-pressed="false">Top gainers</button><button type="button" data-sort="dn" aria-pressed="false">Top losers</button><button type="button" data-sort="az" aria-pressed="false">A–Z</button>
           </div>
         </div>
         <div class="hm-scroll"><table class="hm-table mk-table"><thead><tr><th class="hm-n">#</th><th id="mkH1">Coin</th><th class="num">Price</th><th class="num" id="mkH2">24h</th><th class="num hm-vol" id="mkH3">24h traded</th><th class="hm-go"><span class="tr-sr">Actions</span></th></tr></thead><tbody id="mkBody"><tr><td colspan="6" class="hm-wait">Loading every coin…</td></tr></tbody></table></div>
@@ -328,27 +332,34 @@
   let mkRows = [];
   async function mkShow() {
     if (!MK.built) mkShell();
-    if (MK.sort === 'stocks') { mkStocks(); return; }
     try { await allCoins(); mkRender(); } catch { $('#mkBody').innerHTML = '<tr><td colspan="6" class="hm-wait">Couldn’t load coins. Check your internet connection.</td></tr>'; }
   }
-  function mkHead(stocks) {
-    const t = stocks ? ['Stock', 'Today', 'Traded today'] : ['Coin', '24h', '24h traded'];
-    ['mkH1', 'mkH2', 'mkH3'].forEach((id, i) => { const el = $('#' + id); if (el) el.textContent = t[i]; });
-    const sub = $('#mkSub');
-    if (sub) sub.textContent = stocks ? 'Popular stocks and funds you can buy on Coinbase, from $1 in part shares. Search at the top for any other US stock. Tap one for its chart.' : 'Every coin you can trade on Coinbase in US dollars. Prices update live. Tap a coin for its chart.';
-    const q = $('#mkQ'); if (q) q.placeholder = stocks ? 'Filter or search stocks' : 'Filter by name or symbol';
+  /* ---------- Stocks tab ---------- */
+  const SK = { q: '', built: false, unS: null, id: 0 };
+  const sk = $('#skApp');
+  function skShell() {
+    sk.innerHTML = `<div class="ap-head"><div><h1>Stocks</h1><p class="ap-sub">Popular stocks and funds you can buy on Coinbase, from $1 in part shares. Search for any other US stock below or at the top. Tap one for its chart.</p></div><span class="cl-mkt" id="skMkt"></span></div>
+      <div class="ap-card">
+        <div class="mk-tools">
+          <label class="mk-q">${'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'}<input type="search" id="skQ" placeholder="Filter or search stocks, like Tesla" autocomplete="off" spellcheck="false" aria-label="Search stocks"></label>
+        </div>
+        <div class="hm-scroll"><table class="hm-table mk-table"><thead><tr><th class="hm-n">#</th><th>Stock</th><th class="num">Price</th><th class="num">Today</th><th class="num hm-vol">Traded today</th><th class="hm-go"><span class="tr-sr">Actions</span></th></tr></thead><tbody id="skBody"><tr><td colspan="6" class="hm-wait">Loading stocks…</td></tr></tbody></table></div>
+        <div class="mk-more" id="skMore"></div>
+      </div>`;
+    SK.built = true;
+    let t = 0;
+    $('#skQ').addEventListener('input', (e) => { SK.q = e.target.value.trim().toLowerCase(); clearTimeout(t); t = setTimeout(skRender, 250); });
+    $('#skBody').addEventListener('click', (e) => { if (e.target.closest('button')) return; const r = e.target.closest('tr[data-sym]'); if (r) openCoin(r.dataset.sym, true); });
   }
-  let mkStk = 0;
-  async function mkStocks() {
-    const T = window.TDStocks, body = $('#mkBody'), id = ++mkStk;
-    mkHead(true);
-    if (MK.unwatch) { MK.unwatch(); MK.unwatch = null; }
-    if (!T || !T.ready) { body.innerHTML = '<tr><td colspan="6" class="hm-wait">Stock prices aren’t set up yet.</td></tr>'; $('#mkMore').innerHTML = ''; return; }
+  function skShow() { if (!SK.built) skShell(); skRender(); }
+  async function skRender() {
+    const T = window.TDStocks, body = $('#skBody'), id = ++SK.id;
+    if (!T || !T.ready) { body.innerHTML = '<tr><td colspan="6" class="hm-wait">Stock prices aren’t set up yet.</td></tr>'; return; }
     let list = T.popular();
-    if (MK.q) {
-      const q = MK.q, hit = list.filter((r) => r.s.toLowerCase().startsWith(q) || r.name.toLowerCase().includes(q));
+    if (SK.q) {
+      const q = SK.q, hit = list.filter((r) => r.s.toLowerCase().startsWith(q) || r.name.toLowerCase().includes(q));
       let more = []; try { more = await T.search(q); } catch {}
-      if (id !== mkStk) return;
+      if (id !== SK.id) return;
       const seen = new Set(hit.map((r) => r.s));
       list = [...hit, ...more.filter((r) => !seen.has(r.s))];
     }
@@ -357,19 +368,20 @@
       <td class="num"><span class="hm-px" data-mks="${esc(r.s)}">${k ? px(k.price) : '—'}</span></td><td class="num ${k && k.change >= 0 ? 'up' : 'dn'}" data-mksc="${esc(r.s)}">${k ? pct(k.change) : '—'}</td>
       <td class="num hm-vol">${k ? big(k.volume * k.price) : '—'}</td>
       <td class="hm-go"><span class="hm-acts"><button type="button" class="hm-btn" data-open="${esc(r.s)}" data-kind="stock">Trade</button></span></td></tr>`; };
-    const draw = () => { if (id === mkStk && MK.sort === 'stocks') body.innerHTML = list.length ? list.map(row).join('') : `<tr><td colspan="6" class="hm-wait">No stock matches “${esc(MK.q)}”.</td></tr>`; };
+    const draw = () => {
+      if (id !== SK.id) return;
+      body.innerHTML = list.length ? list.map(row).join('') : `<tr><td colspan="6" class="hm-wait">No stock matches “${esc(SK.q)}”.</td></tr>`;
+      const k = list[0] && T.get(list[0].s), m = $('#skMkt');
+      if (m && k) { m.textContent = T.hours(k); m.dataset.open = k.open ? '1' : '0'; }
+      $('#skMore').innerHTML = '<span>Stock prices from Yahoo Finance, can be a little delayed. Practice is crypto only for now.</span>';
+    };
     draw();
-    const k0 = list[0] && T.get(list[0].s);
-    $('#mkMore').innerHTML = `<span>${k0 ? T.hours(k0) + ' · ' : ''}Stock prices from Yahoo Finance, can be a little delayed. Practice is crypto only for now.</span>`;
-    if (MK.unS) MK.unS();
-    MK.unS = list.length ? T.watch(list.slice(0, 25).map((r) => r.s)) : null;
-    try { await T.quote(list.slice(0, 25).map((r) => r.s)); draw(); const k = list[0] && T.get(list[0].s); if (k && id === mkStk) $('#mkMore').innerHTML = `<span>${T.hours(k)} · Stock prices from Yahoo Finance, can be a little delayed. Practice is crypto only for now.</span>`; }
-    catch (e) { if (id === mkStk && MK.sort === 'stocks') body.innerHTML = `<tr><td colspan="6" class="hm-wait">${esc(e.message)}</td></tr>`; }
+    if (SK.unS) SK.unS();
+    SK.unS = list.length ? T.watch(list.slice(0, 25).map((r) => r.s)) : null;
+    try { await T.quote(list.slice(0, 25).map((r) => r.s)); draw(); }
+    catch (e) { if (id === SK.id) body.innerHTML = `<tr><td colspan="6" class="hm-wait">${esc(e.message)}</td></tr>`; }
   }
   function mkRender() {
-    if (MK.sort === 'stocks') { mkStocks(); return; }
-    if (MK.unS) { MK.unS(); MK.unS = null; }
-    mkHead(false);
     if (!ALL) return;
     let list = ALL.filter((r) => !MK.q || r.s.toLowerCase().includes(MK.q) || r.name.toLowerCase().includes(MK.q)).map((r) => ({ ...r, ...live(r), vol: r.vol }));
     if (MK.sort === 'up') list.sort((a, b) => b.ch - a.ch); else if (MK.sort === 'dn') list.sort((a, b) => a.ch - b.ch); else if (MK.sort === 'az') list.sort((a, b) => a.s.localeCompare(b.s)); else list.sort((a, b) => b.vol - a.vol);
@@ -385,14 +397,13 @@
     MK.unwatch = window.TDStream ? TDStream.watch(mkRows.map((r) => r.s + '-USD')) : null;
   }
   document.addEventListener('td:tab', (e) => {
-    if (e.detail === 'tab-markets') return;
-    if (MK.unwatch) { MK.unwatch(); MK.unwatch = null; }
-    if (MK.unS) { MK.unS(); MK.unS = null; }
+    if (e.detail !== 'tab-markets' && MK.unwatch) { MK.unwatch(); MK.unwatch = null; }
+    if (e.detail !== 'tab-stocks' && SK.unS) { SK.unS(); SK.unS = null; }
   });
   // fresh stock prices on the Markets list
   if (window.TDStocks) TDStocks.on((sym, k) => {
-    if (root.dataset.tab !== 'tab-markets' || MK.sort !== 'stocks') return;
-    const pe = mk.querySelector(`[data-mks="${sym}"]`), ce = mk.querySelector(`[data-mksc="${sym}"]`);
+    if (root.dataset.tab !== 'tab-stocks') return;
+    const pe = sk.querySelector(`[data-mks="${sym}"]`), ce = sk.querySelector(`[data-mksc="${sym}"]`);
     if (pe) pe.textContent = px(k.price);
     if (ce) { ce.textContent = pct(k.change); ce.className = 'num ' + (k.change >= 0 ? 'up' : 'dn'); }
   });
